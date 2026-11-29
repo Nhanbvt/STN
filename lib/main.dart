@@ -160,7 +160,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 if (p.congTangCa > 0) stat('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa)),
                 if (p.congLeThem > 0) stat('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe)),
               ]),
-              tripsByPricePanel(mt, light: true),
               const SizedBox(height: 8),
               Center(child: Column(children: [
                 Row(mainAxisSize: MainAxisSize.min, children: [const Text('TỔNG CỘNG', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70, letterSpacing: 1)), const SizedBox(width: 6), eyeBtn(color: Colors.white, size: 20)]),
