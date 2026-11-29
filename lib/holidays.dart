@@ -6,7 +6,7 @@ String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toStr
 /// + Ngày Văn hóa Việt Nam 24/11 (Nghị quyết Quốc hội, hiệu lực 1/7/2026).
 /// - Tết Âm lịch 5 ngày: 1 ngày cuối năm + mùng 1–4 (phương án Bộ Nội vụ áp dụng cho công chức).
 /// - Quốc khánh: 2/9 + ngày liền kề trước 1/9.
-/// Ngày bị thiếu/khác (nghỉ bù, phương án công ty) người dùng tự chạm trên Lịch vận hành để bật/tắt.
+/// Ngày bị thiếu/khác (nghỉ bù, phương án công ty) người dùng nhấn giữ trên Lịch vận hành để bật/tắt.
 Map<String, String> builtinHolidays(int year) {
   final m = <String, String>{};
   void add(DateTime d, String name) => m[_ymd(d)] = name;
@@ -50,7 +50,7 @@ Set<String> holidaysInMonth(DateTime month, Map<String, bool> overrides) {
   };
 }
 
-/// Giá trị ghi đè mới khi người dùng chạm vào [date]: đảo trạng thái lễ hiện tại.
+/// Giá trị ghi đè mới khi người dùng nhấn giữ vào [date]: đảo trạng thái lễ hiện tại.
 /// Trả về null nếu sau khi đảo trùng với danh sách có sẵn (xoá ghi đè).
 bool? toggledOverride(String date, Map<String, bool> overrides) {
   final y = int.tryParse(date.substring(0, 4))!;

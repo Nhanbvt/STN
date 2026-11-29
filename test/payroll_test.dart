@@ -53,7 +53,7 @@ void main() {
     expect(p.days, 1);
     expect(p.congNgay, 1);
     // 1/5 là ngày lễ dù ghi '2026-5-1'
-    final q = Payroll.of([nt('2026-5-1'), nt('2026-05-01')], month: DateTime(2026, 5), holidays: holidaysInMonth(DateTime(2026, 5), const {}));
+    final q = Payroll.of([nt('2026-5-1'), nt('2026-05-01')], month: DateTime(2026, 5), holidays: holidaysInMonth(DateTime(2026, 5), const {}), today: DateTime(2026, 5, 31));
     expect(q.congLeThem, 2); // 2 chuyến ngày lễ = 3 công = 1 + 2 thưởng
   });
 
@@ -61,7 +61,7 @@ void main() {
     test('ngày lễ không đi làm mặc định 1 công', () {
       final hol = holidaysInMonth(DateTime(2026, 9), const {});
       expect(hol, {'2026-09-01', '2026-09-02'});
-      final p = Payroll.of([nt('2026-09-03'), nt('2026-09-03')], month: DateTime(2026, 9), holidays: hol);
+      final p = Payroll.of([nt('2026-09-03'), nt('2026-09-03')], month: DateTime(2026, 9), holidays: hol, today: DateTime(2026, 9, 30));
       expect(p.ngayLe, 2);
       expect(p.cong, 3); // 1 ngày thường + 2 ngày lễ
       expect(p.congThuong, 3);
@@ -69,7 +69,7 @@ void main() {
       expect(p.tienLe, 0);
     });
     test('đi làm ngày lễ cả ngày = 1 × 3 = 3 công (1 vào công chuẩn + 2 thưởng)', () {
-      final p = Payroll.of([nv('2026-09-02')], month: DateTime(2026, 9), holidays: {'2026-09-02'});
+      final p = Payroll.of([nv('2026-09-02')], month: DateTime(2026, 9), holidays: {'2026-09-02'}, today: DateTime(2026, 9, 30));
       expect(p.cong, 3);
       expect(p.congThuong, 1);
       expect(p.congLeThem, 2);
@@ -82,7 +82,7 @@ void main() {
       expect(Payroll.congOfDay([nt('2026-09-02')], holiday: true), 1.5);
       expect(Payroll.congOfDay([nt('2026-09-02'), nt('2026-09-02')], holiday: true), 3);
       expect(Payroll.congOfDay([], holiday: true), 1);
-      final p = Payroll.of([nt('2026-09-02')], month: DateTime(2026, 9), holidays: {'2026-09-01', '2026-09-02'});
+      final p = Payroll.of([nt('2026-09-02')], month: DateTime(2026, 9), holidays: {'2026-09-01', '2026-09-02'}, today: DateTime(2026, 9, 30));
       expect(p.cong, 2.5); // 1/9 nghỉ = 1, 2/9 đi 1 chuyến = 1.5
       expect(p.congThuong, 2);
       expect(p.congLeThem, 0.5);
@@ -95,7 +95,7 @@ void main() {
     final hol = holidaysInMonth(DateTime(2026, 11), const {});
     expect(hol, {'2026-11-24'});
     final ts = [for (var d = 1; d <= 30; d++) if (d != 24) nv(day(2026, 11, d))];
-    final p = Payroll.of(ts, month: DateTime(2026, 11), holidays: hol);
+    final p = Payroll.of(ts, month: DateTime(2026, 11), holidays: hol, today: DateTime(2026, 11, 30));
     expect(p.congNgay, 29);
     expect(p.congThuong, 26);
     expect(p.congTangCa, 4); // 29 + 1 lễ − 26
@@ -134,6 +134,60 @@ void main() {
       expect(isHoliday('2026-11-24', ov), false);
       expect(holidaysInMonth(DateTime(2026, 11), ov), {'2026-11-25'});
       expect(toggledOverride('2026-11-24', ov), null);
+    });
+  });
+
+  group('chuyến theo mức giá', () {
+    test('gộp theo giá tăng dần, tổng khớp số chuyến và tiền', () {
+      final ts = [
+        for (var i = 0; i < 10; i++) nt('2026-11-02', price: 78000),
+        for (var i = 0; i < 15; i++) nt('2026-11-03', price: 142000),
+        for (var i = 0; i < 8; i++) nt('2026-11-04', price: 176000),
+        for (var i = 0; i < 3; i++) nt('2026-11-05', price: 224000),
+      ];
+      final g = tripsByPrice(ts);
+      expect(g.map((e) => (e.price, e.count, e.money)).toList(), [
+        (78000, 10, 780000),
+        (142000, 15, 2130000),
+        (176000, 8, 1408000),
+        (224000, 3, 672000),
+      ]);
+      expect(g.fold<int>(0, (s, e) => s + e.count), ts.length);
+      expect(g.fold<int>(0, (s, e) => s + e.money), ts.fold<int>(0, (s, t) => s + t.price));
+      expect(g.fold<int>(0, (s, e) => s + e.money), 4990000);
+    });
+    test('danh sách rỗng và một mức giá', () {
+      expect(tripsByPrice(const []), isEmpty);
+      final g = tripsByPrice([nt('2026-11-01', price: 78000)]);
+      expect(g.length, 1);
+      expect(g.first.price, 78000);
+      expect(g.first.count, 1);
+    });
+  });
+
+  group('công ngày lễ chỉ cộng khi đã tới ngày', () {
+    test('ngày lễ chưa tới thì chưa cộng vào Đã có / ngayLe / base', () {
+      final hol = holidaysInMonth(DateTime(2026, 11), const {});
+      expect(hol, {'2026-11-24'});
+      final early = Payroll.of([nt('2026-11-02'), nt('2026-11-02')], month: DateTime(2026, 11), holidays: hol, today: DateTime(2026, 11, 14));
+      expect(early.ngayLe, 0);
+      expect(early.congNgay, 1);
+      expect(early.cong, 1);
+      expect(early.congThuong, 1);
+      // Tới đúng ngày lễ thì cộng 1 công nghỉ.
+      final onDay = Payroll.of([nt('2026-11-02'), nt('2026-11-02')], month: DateTime(2026, 11), holidays: hol, today: DateTime(2026, 11, 24));
+      expect(onDay.ngayLe, 1);
+      expect(onDay.cong, 2);
+      // Sau ngày lễ cũng cộng.
+      final later = Payroll.of([nt('2026-11-02'), nt('2026-11-02')], month: DateTime(2026, 11), holidays: hol, today: DateTime(2026, 11, 29));
+      expect(later.ngayLe, 1);
+      expect(later.cong, 2);
+    });
+    test('ngày lễ tương lai đã có chuyến vẫn tính như ngày lễ đi làm', () {
+      final p = Payroll.of([nv('2026-11-24')], month: DateTime(2026, 11), holidays: {'2026-11-24'}, today: DateTime(2026, 11, 14));
+      expect(p.ngayLe, 1);
+      expect(p.congLeThem, 2);
+      expect(p.cong, 3);
     });
   });
 }

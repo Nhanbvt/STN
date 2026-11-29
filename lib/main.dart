@@ -30,6 +30,35 @@ Widget eyeBtn({Color? color, double size = 18}) => ValueListenableBuilder<bool>(
 
 String fmtNum(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
+/// Khung gộp chuyến theo mức giá. [light] = chữ trắng (header trang chủ).
+Widget tripsByPricePanel(List<Trip> trips, {bool light = false}) {
+  final groups = tripsByPrice(trips);
+  if (groups.isEmpty) return const SizedBox.shrink();
+  final totalCount = groups.fold<int>(0, (s, g) => s + g.count);
+  final totalMoney = groups.fold<int>(0, (s, g) => s + g.money);
+  final titleStyle = TextStyle(fontWeight: FontWeight.w600, fontSize: light ? 12 : 14, color: light ? Colors.white70 : Colors.black87);
+  final rowStyle = TextStyle(fontSize: light ? 12 : 14, color: light ? Colors.white : Colors.black87);
+  final totalStyle = TextStyle(fontWeight: FontWeight.bold, fontSize: light ? 13 : 15, color: light ? Colors.white : kRed);
+  Widget line(String left, String mid, String right, TextStyle style) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(left, style: style, maxLines: 1, softWrap: false))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(mid, style: style, maxLines: 1, softWrap: false)),
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(right, style: style, maxLines: 1, softWrap: false))),
+        ]),
+      );
+  return Padding(
+    padding: EdgeInsets.only(top: light ? 8 : 4, bottom: light ? 0 : 4),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Chuyến theo mức giá', style: titleStyle),
+      const SizedBox(height: 4),
+      for (final g in groups) line(vndH(g.price), '× ${g.count} chuyến', '= ${vndH(g.money)}', rowStyle),
+      const SizedBox(height: 2),
+      line('Tổng', '$totalCount chuyến', '= ${vndH(totalMoney)}', totalStyle),
+    ]),
+  );
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DB.init();
@@ -131,6 +160,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 if (p.congTangCa > 0) stat('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa)),
                 if (p.congLeThem > 0) stat('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe)),
               ]),
+              tripsByPricePanel(mt, light: true),
               const SizedBox(height: 8),
               Center(child: Column(children: [
                 Row(mainAxisSize: MainAxisSize.min, children: [const Text('TỔNG CỘNG', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70, letterSpacing: 1)), const SizedBox(width: 6), eyeBtn(color: Colors.white, size: 20)]),
@@ -451,6 +481,7 @@ class _StatsPageState extends State<StatsPage> {
           row('Ngày công', '${fmtNum(p.cong)}/${p.congChuan}'),
           if (p.ngayLe > 0) row('Ngày lễ (mặc định 1 công/ngày)', '${p.ngayLe}', Colors.purple),
           row('Tiền chuyến', vndH(p.tripMoney), Colors.blue),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: tripsByPricePanel(widget.trips)),
           row('Tiền công (${fmtNum(p.congThuong)} công × ${vnd(p.donGia)})', vnd(p.luong)),
           if (p.congTangCa > 0) row('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa), Colors.deepOrange),
           if (p.congLeThem > 0) row('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe), Colors.purple),
