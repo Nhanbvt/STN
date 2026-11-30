@@ -250,6 +250,39 @@ void main() {
     expect(forget.single.arguments, ['LT1QBM546NEW01']);
   });
 
+  test('mã sổ LT0QBU5481LE3 không làm nuốt thẻ Cần giao LT0QBU5481RL1', () async {
+    await DB.saveTrip(Trip(
+      date: '2026-11-30',
+      route: 'Nội Thành',
+      vehicle: vehicles[0],
+      from: ['BD B Mega SOC'],
+      to: ['D2/Cát Lái'],
+      note: 'LT0QBU5481LE3 · 10:00–12:00',
+    ));
+    // Cùng tiền tố LT0QBU5481 nhưng mã khác — so khớp phải là đúng nguyên mã, không dùng startsWith/contains.
+    expect('LT0QBU5481RL1'.startsWith('LT0QBU5481'), isTrue);
+    expect(await DB.codeExists('LT0QBU5481LE3'), isTrue);
+    expect(await DB.codeExists('LT0QBU5481RL1'), isFalse);
+    expect(await DB.isCodeKnown('LT0QBU5481RL1'), isFalse);
+    expect(await DB.codesToNotify(['LT0QBU5481RL1', 'LT0QBU5481LE3']), ['LT0QBU5481RL1']);
+
+    const canGiao = '''
+Cần giao (1)
+2026-11-30
+LT0QBU5481RL1
+14:00 50-HCM D2 Hub → 18:20 BD B Mega SOC
+2 Trạm
+''';
+    expect(await ingestSpxText(canGiao), 1);
+    final p = (await DB.pendingTrips()).single;
+    expect(p.code, 'LT0QBU5481RL1');
+    expect(p.depPlace, '50-HCM D2 Hub');
+    expect(p.arrPlace, 'BD B Mega SOC');
+    expect(p.depTime, '14:00');
+    expect(p.arrTime, '18:20');
+    expect(await DB.codesToNotify(['LT0QBU5481RL1']), isEmpty, reason: 'vừa vào chờ thì không báo lại');
+  });
+
   test('SpxCapture no-op khi không phải Android (iOS)', () async {
     SpxCapture.instance.debugIsAndroid = false;
     await SpxCapture.instance.start();

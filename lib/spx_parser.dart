@@ -155,8 +155,19 @@ bool _isNoise(String line) {
   return false;
 }
 
+/// Màn danh sách Line Haul, gồm cả tab Cần giao / Đã giao hàng.
+/// Đồng bộ điều kiện với [isLineHaulList] trong SpxAccessibilityService.kt.
+bool isLineHaulList(String text) {
+  if (!tripCodeRe.hasMatch(text)) return false;
+  if (text.contains('Line Haul') || text.contains('Chuyến xe')) return true;
+  if (text.contains('Cần giao')) return true;
+  if (RegExp(r'Đã giao hàng\s*\(\d+\)').hasMatch(text)) return true;
+  if (stationsRe.hasMatch(text) && !text.contains('Thông tin nhiệm vụ')) return true;
+  return false;
+}
+
 bool looksLikeLineHaul(String text) {
-  if (tripCodeRe.hasMatch(text) && (text.contains('Line Haul') || text.contains('Chuyến xe'))) return true;
+  if (isLineHaulList(text)) return true;
   return text.contains('Thông tin nhiệm vụ');
 }
 
@@ -252,9 +263,24 @@ List<SpxStop> _stopsOf(String after) {
   final placeLines = <String>[];
   for (var i = 0; i < merged.length; i++) {
     if (timeIdx.contains(i)) {
-      // "10:00 BD B Mega SOC" trên cùng dòng
-      final rest = merged[i].replaceAll(timeRe, '').replaceAll(RegExp(r'^[\s\-|→>▸•]+'), '').trim();
-      if (rest.length >= 3 && _looksLikePlace(rest)) placeLines.add(rest);
+      final tm = timeRe.allMatches(merged[i]).toList();
+      if (tm.length >= 2) {
+        // "14:00 50-HCM D2 Hub → 18:20 BD B Mega SOC" trên cùng một dòng
+        for (var k = 0; k < tm.length; k++) {
+          final start = tm[k].end;
+          final end = k + 1 < tm.length ? tm[k + 1].start : merged[i].length;
+          final rest = merged[i]
+              .substring(start, end)
+              .replaceAll(RegExp(r'^[\s\-|→>▸•]+'), '')
+              .replaceAll(RegExp(r'[\s\-|→>▸•]+$'), '')
+              .trim();
+          if (rest.length >= 3 && _looksLikePlace(rest)) placeLines.add(rest);
+        }
+      } else {
+        // "10:00 BD B Mega SOC" trên cùng dòng
+        final rest = merged[i].replaceAll(timeRe, '').replaceAll(RegExp(r'^[\s\-|→>▸•]+'), '').trim();
+        if (rest.length >= 3 && _looksLikePlace(rest)) placeLines.add(rest);
+      }
       continue;
     }
     if (_looksLikePlace(merged[i])) placeLines.add(merged[i]);

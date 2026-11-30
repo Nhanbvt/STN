@@ -176,4 +176,80 @@ Chuyến xe
     final ts = parseSpxScreen('Line Haul\nChuyến xe\nLT0QBT545OZZ2\n10:00\n', now: DateTime(2026, 11, 30));
     expect(ts, isEmpty);
   });
+
+  /// Thẻ thật trên tab Cần giao (1), 17:16 ngày 30/11/2026:
+  /// 2026-11-30, LT0QBU5481RL1, 14:00 50-HCM D2 Hub → 18:20 BD B Mega SOC, 2 Trạm.
+  const canGiaoCardOneLine = '''
+Cần giao (1)
+2026-11-30
+LT0QBU5481RL1
+14:00 50-HCM D2 Hub → 18:20 BD B Mega SOC
+2 Trạm
+''';
+
+  const canGiaoCardTimesFirst = '''
+Cần giao (1)
+2026-11-30
+LT0QBU5481RL1
+14:00
+18:20
+50-HCM D2 Hub
+BD B Mega SOC
+2 Trạm
+''';
+
+  const canGiaoCardInterleave = '''
+Cần giao (1)
+2026-11-30
+LT0QBU5481RL1
+14:00
+50-HCM D2 Hub
+18:20
+BD B Mega SOC
+2 Trạm
+''';
+
+  void expectCanGiaoCard(List<SpxParsedTrip> ts) {
+    expect(ts, hasLength(1));
+    final t = ts.single;
+    expect(t.code, 'LT0QBU5481RL1');
+    expect(t.date, '2026-11-30');
+    expect(t.depTime, '14:00');
+    expect(t.depPlace, '50-HCM D2 Hub');
+    expect(t.arrTime, '18:20');
+    expect(t.arrPlace, 'BD B Mega SOC');
+    expect(t.stations, '2 Trạm');
+    expect(t.isIncomplete, isFalse);
+    expect(t.stops.length, 2);
+  }
+
+  test('thẻ Cần giao LT0QBU5481RL1: một dòng giờ-nơi-mũi tên', () {
+    expect(isLineHaulList(canGiaoCardOneLine), isTrue, reason: 'không được loại tab Cần giao');
+    expect(looksLikeLineHaul(canGiaoCardOneLine), isTrue);
+    expectCanGiaoCard(parseSpxScreen(canGiaoCardOneLine, now: DateTime(2026, 11, 30)));
+  });
+
+  test('thẻ Cần giao LT0QBU5481RL1: tất cả giờ rồi tất cả nơi', () {
+    expectCanGiaoCard(parseSpxScreen(canGiaoCardTimesFirst, now: DateTime(2026, 11, 30)));
+  });
+
+  test('thẻ Cần giao LT0QBU5481RL1: xen kẽ giờ và nơi', () {
+    expectCanGiaoCard(parseSpxScreen(canGiaoCardInterleave, now: DateTime(2026, 11, 30)));
+  });
+
+  test('màn chỉ có tab Cần giao, không có chữ Line Haul / Chuyến xe, vẫn là danh sách', () {
+    const text = '''
+Cần giao (1)
+2026-11-30
+LT0QBU5481RL1
+14:00
+18:20
+50-HCM D2 Hub
+BD B Mega SOC
+2 Trạm
+''';
+    expect(text.contains('Line Haul'), isFalse);
+    expect(text.contains('Chuyến xe'), isFalse);
+    expect(isLineHaulList(text), isTrue);
+  });
 }

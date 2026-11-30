@@ -64,9 +64,10 @@ class SpxAccessibilityService : AccessibilityService() {
 
             val hasCode = CODE.matcher(text).find()
             val isDetail = text.contains("Thông tin nhiệm vụ")
-            val isList = hasCode && (text.contains("Line Haul") || text.contains("Chuyến xe"))
+            // Tab Cần giao cũng phải vào chuyến chờ — không lọc theo trạng thái giao.
+            val isList = isLineHaulList(text, hasCode)
 
-            // Nhận diện một lần: màn Line Haul (có mã + "Line Haul"/"Chuyến xe"), không phụ thuộc phiên bản.
+            // Nhận diện một lần: màn danh sách Line Haul (mọi tab), không phụ thuộc phiên bản.
             if (store.detectedPackage == null && isList) {
                 store.detectedPackage = pkg
                 store.detectedLabel = if (label.isBlank()) "Tài xế" else label
@@ -131,6 +132,16 @@ class SpxAccessibilityService : AccessibilityService() {
         return false
     }
 
+    // Đồng bộ với Dart isLineHaulList trong lib/spx_parser.dart.
+    private fun isLineHaulList(text: String, hasCode: Boolean): Boolean {
+        if (!hasCode) return false
+        if (text.contains("Line Haul") || text.contains("Chuyến xe")) return true
+        if (text.contains("Cần giao")) return true
+        if (DELIVERED_TAB.matcher(text).find()) return true
+        if (STATIONS.matcher(text).find() && !text.contains("Thông tin nhiệm vụ")) return true
+        return false
+    }
+
     private fun lastCodeIn(text: String): String? {
         val m = CODE.matcher(text)
         var last: String? = null
@@ -178,5 +189,7 @@ class SpxAccessibilityService : AccessibilityService() {
         const val CH = "spx_capture"
         const val EXTRA_OPEN_PENDING = "open_pending"
         val CODE: Pattern = Pattern.compile("LT[0-9][0-9A-Z]{10,}", Pattern.CASE_INSENSITIVE)
+        val STATIONS: Pattern = Pattern.compile("\\d+\\s*Trạm")
+        val DELIVERED_TAB: Pattern = Pattern.compile("Đã giao hàng\\s*\\(\\d+\\)")
     }
 }
