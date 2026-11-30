@@ -56,7 +56,7 @@ class DB {
   static late Database db;
   static Future<void> init() async {
     // QUY TẮC: migration chỉ được THÊM (bảng/cột mới), không xoá dữ liệu người dùng.
-    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 11, onUpgrade: (d, o, n) async {
+    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 12, onUpgrade: (d, o, n) async {
       if (o < 2) await seedPrices(d, migrate: true);
       if (o < 3) { await d.execute(_hubSql); await dedupe(d); }
       if (o < 4) await d.execute(_phoneSql);
@@ -82,6 +82,7 @@ class DB {
       if (o < 9) { await d.execute(_notifiedSql); await seedNotifiedFromExisting(d); } // mã đã báo, không báo lại
       if (o < 10) await d.execute(_checkTienSql); // bản lưu check tiền công ty (chỉ thêm)
       if (o < 11) { await d.execute(_spxScanSql); await d.execute(_dateFixSql); } // đối chiếu SPX (bảng mới, chỉ thêm)
+      if (o < 12) await d.execute(_syncLogSql); // đồng bộ theo app tài xế, lưu dữ liệu cũ để Hoàn tác (bảng mới)
     }, onCreate: (d, v) async {
       await d.execute(_hubSql);
       await d.execute(_phoneSql);
@@ -91,6 +92,7 @@ class DB {
       await d.execute(_checkTienSql);
       await d.execute(_spxScanSql);
       await d.execute(_dateFixSql);
+      await d.execute(_syncLogSql);
       await d.execute('CREATE TABLE trips(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, route TEXT, from_pts TEXT, to_pts TEXT, band_id INTEGER, price INTEGER, note TEXT, vehicle TEXT)');
       await d.execute('CREATE TABLE bands(id INTEGER PRIMARY KEY AUTOINCREMENT, vehicle TEXT, route TEXT, label TEXT, base_price INTEGER, placeholder INTEGER)');
       await d.execute('CREATE TABLE fuel(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, liters REAL, km REAL)');
@@ -187,6 +189,105 @@ class DB {
   }
   static const _spxScanSql = 'CREATE TABLE IF NOT EXISTS spx_scans(code TEXT PRIMARY KEY, card_date TEXT, dep_time TEXT, arr_time TEXT, dep_place TEXT, arr_place TEXT, stops TEXT, done_date TEXT, done_time TEXT, seen_at TEXT)';
   static const _dateFixSql = 'CREATE TABLE IF NOT EXISTS trip_date_fixes(id INTEGER PRIMARY KEY AUTOINCREMENT, trip_id INTEGER NOT NULL, code TEXT, old_date TEXT NOT NULL, new_date TEXT NOT NULL, fixed_at TEXT, undone INTEGER NOT NULL DEFAULT 0)';
+
+  static const _syncLogSql = 'CREATE TABLE IF NOT EXISTS trip_sync_log(id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL, trip_id INTEGER NOT NULL, code TEXT, old_json TEXT NOT NULL, new_json TEXT NOT NULL, synced_at TEXT, undone INTEGER NOT NULL DEFAULT 0)';
+
+  static Map<String, Object?> _syncSide(TripSync c, {required bool old}) => {
+        'date': old ? c.oldDate : c.newDate,
+        'note': old ? c.oldNote : c.newNote,
+        'from': old ? c.oldFrom : c.newFrom,
+        'to': old ? c.oldTo : c.newTo,
+      };
+
+  /// Lưu đồng bộ theo app tài xế: chỉ đổi date, note, from_pts, to_pts. KHÔNG đổi giá.
+  /// Ghi dữ liệu cũ vào trip_sync_log trong cùng giao dịch. Trả về mã lô (để Hoàn tác tất cả).
+  static Future<String?> applyTripSyncs(List<TripSync> changes) async {
+    if (changes.isEmpty) return null;
+    final batch = DateTime.now().microsecondsSinceEpoch.toString();
+    final now = DateTime.now().toIso8601String();
+    final codes = <String>[];
+    await db.transaction((tx) async {
+      for (final c in changes) {
+        final r = await tx.query('trips', where: 'id=?', whereArgs: [c.tripId], limit: 1);
+        if (r.isEmpty) continue;
+        final cur = Trip.from_(r.first);
+        // Chuyến đã đổi khác lúc đề xuất thì bỏ qua (không đè).
+        if (cur.date != c.oldDate || cur.note != c.oldNote || cur.from.join('\n') != c.oldFrom.join('\n') || cur.to.join('\n') != c.oldTo.join('\n')) continue;
+        await tx.update('trips', {'date': c.newDate, 'note': c.newNote, 'from_pts': c.newFrom.join('\n'), 'to_pts': c.newTo.join('\n')}, where: 'id=?', whereArgs: [c.tripId]);
+        await tx.insert('trip_sync_log', {
+          'batch': batch,
+          'trip_id': c.tripId,
+          'code': c.code,
+          'old_json': jsonEncode(_syncSide(c, old: true)),
+          'new_json': jsonEncode(_syncSide(c, old: false)),
+          'synced_at': now,
+          'undone': 0,
+        });
+        codes.add(c.code);
+      }
+    });
+    if (codes.isEmpty) return null;
+    await markCodesNotified(codes);
+    return batch;
+  }
+
+  static TripSyncLog _syncFrom(Map m) {
+    final o = jsonDecode('${m['old_json']}') as Map;
+    final n = jsonDecode('${m['new_json']}') as Map;
+    List<String> l(Object? x) => x is List ? [for (final e in x) '$e'] : <String>[];
+    return TripSyncLog(
+      id: (m['id'] as num).toInt(),
+      tripId: (m['trip_id'] as num).toInt(),
+      batch: '${m['batch']}',
+      code: '${m['code'] ?? ''}',
+      syncedAt: '${m['synced_at'] ?? ''}',
+      undone: (m['undone'] as num? ?? 0) != 0,
+      change: TripSync(
+        tripId: (m['trip_id'] as num).toInt(),
+        code: '${m['code'] ?? ''}',
+        oldDate: '${o['date']}',
+        newDate: '${n['date']}',
+        oldNote: '${o['note']}',
+        newNote: '${n['note']}',
+        oldFrom: l(o['from']),
+        newFrom: l(n['from']),
+        oldTo: l(o['to']),
+        newTo: l(n['to']),
+      ),
+    );
+  }
+
+  static Future<List<TripSyncLog>> tripSyncLogs() async => (await db.query('trip_sync_log', orderBy: 'id DESC')).map(_syncFrom).toList();
+
+  /// Hoàn tác một lần đồng bộ: chỉ trả lại khi chuyến vẫn đúng như lúc đồng bộ (không đè sửa tay sau đó).
+  static Future<bool> undoTripSync(int id) async {
+    return db.transaction((tx) async {
+      final r = await tx.query('trip_sync_log', where: 'id=?', whereArgs: [id], limit: 1);
+      if (r.isEmpty) return false;
+      final log = _syncFrom(r.first);
+      if (log.undone) return false;
+      final c = log.change;
+      final t = await tx.query('trips', where: 'id=?', whereArgs: [c.tripId], limit: 1);
+      var ok = false;
+      if (t.isNotEmpty) {
+        final cur = Trip.from_(t.first);
+        if (cur.date == c.newDate && cur.note == c.newNote && cur.from.join('\n') == c.newFrom.join('\n') && cur.to.join('\n') == c.newTo.join('\n')) {
+          await tx.update('trips', {'date': c.oldDate, 'note': c.oldNote, 'from_pts': c.oldFrom.join('\n'), 'to_pts': c.oldTo.join('\n')}, where: 'id=?', whereArgs: [c.tripId]);
+          ok = true;
+        }
+      }
+      await tx.update('trip_sync_log', {'undone': 1}, where: 'id=?', whereArgs: [id]);
+      return ok;
+    });
+  }
+
+  static Future<int> undoTripSyncBatch(String batch) async {
+    var n = 0;
+    for (final l in (await tripSyncLogs()).where((e) => e.batch == batch && !e.undone)) {
+      if (await undoTripSync(l.id)) n++;
+    }
+    return n;
+  }
 
   // ---------------- Đối chiếu SPX ----------------
   static SpxScan _scanFrom(Map m) => SpxScan(

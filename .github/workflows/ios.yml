@@ -89,6 +89,8 @@ jobs:
             • Sửa nhận diện chuyến ở tab Cần giao và Đã giao hàng của app Tài xế
             • Check tiền công ty: so tiền từng trip với bảng công ty theo tháng (cần mã kích hoạt)
             • Đối chiếu SPX: quét tab Đã giao hàng, tìm chuyến thiếu trong sổ, sửa ngày theo ngày hoàn thành (có Hoàn tác), có thông báo khi quét
+            • Đồng bộ theo app tài xế: sửa ngày, giờ, nơi đi/đến, điền mã trip (giữ nguyên giá, có Hoàn tác)
+            • Đối chiếu chỉ so trong khoảng ngày đã quét, nhắc cuộn tiếp cho phần còn lại
             • Chuyến chờ và Đối chiếu SPX dùng tự do, chỉ Check tiền công ty cần mã
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk

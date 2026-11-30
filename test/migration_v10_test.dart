@@ -30,7 +30,7 @@ void main() {
     await old.close();
 
     await DB.init();
-    expect(await DB.db.getVersion(), 11);
+    expect(await DB.db.getVersion(), 12);
     expect((await DB.trips()).single.price, 450000);
     expect(await DB.get('name'), 'Tài xế');
     final names = (await DB.db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'")).map((e) => '${e['name']}').toSet();

@@ -140,6 +140,82 @@ void main() {
     });
   });
 
+  group('chỉ so trong khoảng đã quét', () {
+    test('cuộn một phần: chuyến 01–02/11 là chưa quét tới, không phải SPX chưa thấy', () {
+      final scans = [
+        const SpxScan(code: 'LT0DCTEST00111', cardDate: '2026-11-25'),
+        const SpxScan(code: 'LT0DCTEST00222', cardDate: '2026-11-30'),
+      ];
+      final trips = [
+        so(' lt0dctest00111 ', '2026-11-25', id: 1), // khác hoa/thường, có khoảng trắng
+        so('LT0DCTEST00222', '2026-11-30', id: 2),
+        so('LT0DCTEST00333', '2026-11-01', id: 3),
+        so('LT0DCTEST00444', '2026-11-02', id: 4),
+        so('LT0DCTEST00555', '2026-11-27', id: 5), // trong khoảng, SPX không thấy
+      ];
+      final r = doiChieu('2026-11', scans, trips);
+      expect(r.khop, hasLength(2));
+      expect(r.soChuaThay.single.id, 5);
+      expect(r.chuaQuetToi.map((e) => e.id), [3, 4]);
+      expect(r.chuaQuetToiTruoc, hasLength(2));
+      expect(r.cuonToiNgay, '2026-11-01');
+      expect(r.canXem, 0);
+    });
+  });
+
+  group('đồng bộ theo app tài xế (logic)', () {
+    const scan = SpxScan(
+      code: 'LT0DCTEST00023',
+      cardDate: '2026-11-29',
+      depTime: '16:00',
+      arrTime: '18:20',
+      depPlace: 'BD B Mega SOC',
+      arrPlace: 'HCM D12 Hub',
+      stops: [SpxStop(time: '16:00', name: 'BD B Mega SOC'), SpxStop(time: '18:20', name: 'HCM D12 Hub')],
+      doneDate: '2026-11-30',
+      doneTime: '14:40',
+    );
+
+    test('đề xuất đổi ngày, giờ, nơi; không đụng giá', () {
+      final t = Trip(id: 9, date: '2026-11-29', route: 'Nội Thành', from: ['BD B'], to: ['D12'], price: 176640, note: 'LT0DCTEST00023 · 10:00–12:00', vehicle: vehicles[0]);
+      final x = proposeSync(scan, t)!;
+      expect(x.newDate, '2026-11-30');
+      expect(x.newNote, 'LT0DCTEST00023 · 16:00–18:20');
+      expect(x.newFrom, ['BD B Mega SOC']);
+      expect(x.newTo, ['HCM D12 Hub']);
+      expect(x.diffLines().first, 'Ngày: 29/11 → 30/11');
+    });
+
+    test('chuyến sổ chưa có mã: ghép theo ngày và điền mã; ghi chú cũ giữ lại', () {
+      final r = doiChieu('2026-11', [scan], [
+        Trip(id: 5, date: '2026-11-30', route: 'Nội Thành', from: ['BD B'], to: ['D12'], price: 176640, note: '', vehicle: vehicles[0]),
+      ]);
+      expect(r.thieu.single.code, 'LT0DCTEST00023');
+      expect(r.goiYKhongMa['LT0DCTEST00023']!.id, 5);
+      final all = proposeAll(r);
+      expect(all.single.newNote, 'LT0DCTEST00023 · 16:00–18:20');
+      final withNote = proposeSync(scan, Trip(id: 6, date: '2026-11-30', route: 'x', from: ['A'], to: ['B'], note: 'đi thay', vehicle: vehicles[0]))!;
+      expect(withNote.newNote, 'LT0DCTEST00023 · 16:00–18:20 · đi thay');
+    });
+
+    test('hai chuyến không mã cùng ngày: lọc theo nơi; vẫn mơ hồ thì không gợi ý', () {
+      final a = Trip(id: 1, date: '2026-11-30', route: 'x', from: ['BD B Mega SOC'], to: ['HCM D12 Hub'], note: '', vehicle: vehicles[0]);
+      final b = Trip(id: 2, date: '2026-11-30', route: 'x', from: ['GV Hub'], to: ['BD A'], note: '', vehicle: vehicles[0]);
+      expect(matchUncoded([scan], [a, b])['LT0DCTEST00023']!.id, 1);
+      final c = Trip(id: 3, date: '2026-11-30', route: 'x', from: ['BD B Mega SOC'], to: ['HCM D12 Hub'], note: '', vehicle: vehicles[0]);
+      expect(matchUncoded([scan], [a, c]), isEmpty);
+    });
+
+    test('tên trạm bị cắt thì giữ nơi cũ; mã khác thì không đề xuất', () {
+      const cut = SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-30', depTime: '10:00', arrTime: '12:00', stops: [SpxStop(time: '10:00', name: '51-HCM Go Vap/Pham …'), SpxStop(time: '12:00', name: 'HCM Mega SOC')]);
+      final t = Trip(id: 1, date: '2026-11-29', route: 'x', from: ['GV'], to: ['Mega'], note: 'LT0DCTEST00023', vehicle: vehicles[0]);
+      final x = proposeSync(cut, t)!;
+      expect(x.newFrom, ['GV']);
+      expect(x.newTo, ['Mega']);
+      expect(proposeSync(cut, Trip(id: 2, date: '2026-11-29', route: 'x', from: ['A'], to: ['B'], note: 'LT0OTHER000001', vehicle: vehicles[0])), isNull);
+    });
+  });
+
   group('DB: quét, sửa ngày, hoàn tác, check tiền thấy ngày mới', () {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -218,6 +294,57 @@ void main() {
       expect((await DB.trips()).single.date, '2026-11-27');
     });
 
+    test('Đồng bộ tất cả: đổi ngày/giờ/nơi, điền mã, giữ giá; Hoàn tác trả nguyên', () async {
+      await ins(Trip(date: '2026-11-29', route: 'Nội Thành', from: ['BD B'], to: ['D12'], price: 176640, note: 'LT0DCTEST00023 · 10:00–12:00', vehicle: vehicles[0], bandId: 3));
+      await ins(Trip(date: '2026-11-30', route: 'Nội Thành', from: ['GV'], to: ['BD A'], price: 198400, note: '', vehicle: vehicles[0], bandId: 4));
+      await DB.upsertSpxScan(const SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-29', depTime: '16:00', arrTime: '18:20', depPlace: 'BD B Mega SOC', arrPlace: 'HCM D12 Hub', stops: [SpxStop(time: '16:00', name: 'BD B Mega SOC'), SpxStop(time: '18:20', name: 'HCM D12 Hub')], doneDate: '2026-11-30', doneTime: '14:40'));
+      await DB.upsertSpxScan(const SpxScan(code: 'LT0DCTEST00099', cardDate: '2026-11-30', depTime: '08:00', arrTime: '10:10', depPlace: 'GV Pham Van Chieu Hub', arrPlace: 'BD A Mega SOC', stops: [SpxStop(time: '08:00', name: 'GV Pham Van Chieu Hub'), SpxStop(time: '10:10', name: 'BD A Mega SOC')]));
+      final before = await DB.trips();
+      var r = doiChieu('2026-11', await DB.spxScans(), before);
+      final changes = proposeAll(r);
+      expect(changes, hasLength(2));
+      final batch = await DB.applyTripSyncs(changes);
+      expect(batch, isNotNull);
+      var after = await DB.trips();
+      final a = after.firstWhere((t) => t.note.startsWith('LT0DCTEST00023'));
+      expect(a.date, '2026-11-30');
+      expect(a.note, 'LT0DCTEST00023 · 16:00–18:20');
+      expect(a.from, ['BD B Mega SOC']);
+      expect(a.price, 176640);
+      expect(a.bandId, 3);
+      final b = after.firstWhere((t) => t.note.startsWith('LT0DCTEST00099'));
+      expect(b.price, 198400);
+      expect(b.from, ['GV Pham Van Chieu Hub']);
+      r = doiChieu('2026-11', await DB.spxScans(), after);
+      expect(r.khop, hasLength(2));
+      expect(r.canXem, 0);
+      expect(await DB.allKnownTripCodes(), contains('LT0DCTEST00099'));
+      expect((await DB.tripSyncLogs()).where((e) => e.batch == batch), hasLength(2));
+
+      expect(await DB.undoTripSyncBatch(batch!), 2);
+      after = await DB.trips();
+      for (final o in before) {
+        final n = after.firstWhere((e) => e.id == o.id);
+        expect(n.toMap(), o.toMap());
+      }
+    });
+
+    test('Đồng bộ bỏ qua chuyến đã đổi tay sau khi đề xuất; Hoàn tác không đè sửa tay', () async {
+      await ins(Trip(date: '2026-11-29', route: 'Nội Thành', from: ['BD B'], to: ['D12'], price: 176640, note: 'LT0DCTEST00023', vehicle: vehicles[0]));
+      const s = SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-29', depTime: '16:00', arrTime: '18:20', doneDate: '2026-11-30');
+      final t = (await DB.trips()).single;
+      final x = proposeSync(s, t)!;
+      await DB.db.update('trips', {'note': 'LT0DCTEST00023 · sửa tay'}, where: 'id=?', whereArgs: [t.id]);
+      expect(await DB.applyTripSyncs([x]), isNull);
+      expect((await DB.trips()).single.note, 'LT0DCTEST00023 · sửa tay');
+      final y = proposeSync(s, (await DB.trips()).single)!;
+      await DB.applyTripSyncs([y]);
+      final log = (await DB.tripSyncLogs()).first;
+      await DB.db.update('trips', {'date': '2026-11-28'}, where: 'id=?', whereArgs: [t.id]);
+      expect(await DB.undoTripSync(log.id), isFalse);
+      expect((await DB.trips()).single.date, '2026-11-28');
+    });
+
     test('Thêm từ Đối chiếu đưa vào Chuyến chờ với ngày tính', () async {
       const s = SpxScan(code: 'LT0DCTEST00012', cardDate: '2026-11-29', depTime: '22:00', arrTime: '01:20', depPlace: 'BD B Mega SOC', arrPlace: 'HCM D12 Hub');
       expect(await DB.addPendingFromScan(s), isTrue);
@@ -257,12 +384,12 @@ void main() {
     await old.close();
 
     await DB.init();
-    expect(await DB.db.getVersion(), 11);
+    expect(await DB.db.getVersion(), 12);
     expect((await DB.trips()).single.price, 450000);
     expect(await DB.get('name'), 'Tài xế');
     expect(await DB.latestCheckTienSnapshot(month: '2026-11'), isNotNull);
     final names = (await DB.db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'")).map((e) => '${e['name']}').toSet();
-    expect(names, containsAll(['spx_scans', 'trip_date_fixes', 'check_tien_snapshots']));
+    expect(names, containsAll(['spx_scans', 'trip_date_fixes', 'check_tien_snapshots', 'trip_sync_log']));
     expect(await DB.spxScans(), isEmpty);
     await DB.db.close();
     dir.deleteSync(recursive: true);
@@ -373,6 +500,9 @@ void main() {
       }
       expect(find.text('Quét lại'), findsOneWidget);
       expect(find.text('Thêm'), findsOneWidget);
+      expect(find.text('Đồng bộ theo app tài xế'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dc-sync-all')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dc-chua-quet-toi')), findsOneWidget);
 
       await t.tap(find.text('Sửa ngày'));
       await t.pumpAndSettle();
@@ -405,6 +535,8 @@ class _FakeSource extends DoiChieuSource {
   Future<List<DateFix>> fixes() async => fx;
   @override
   Future<int> ingest() async => 0;
+  @override
+  Future<List<TripSyncLog>> syncs() async => [];
   @override
   Future<DateFix?> fixDate(int tripId, String newDate, String code) async {
     final t = tt.firstWhere((e) => e.id == tripId);

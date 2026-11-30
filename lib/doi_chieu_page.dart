@@ -27,6 +27,10 @@ class DoiChieuSource {
   Future<DateFix?> fixDate(int tripId, String newDate, String code) => DB.fixTripDate(tripId, newDate, code: code);
   Future<bool> undo(int fixId) => DB.undoDateFix(fixId);
   Future<bool> addPending(SpxScan s) => DB.addPendingFromScan(s);
+  Future<List<TripSyncLog>> syncs() => DB.tripSyncLogs();
+  Future<String?> applySync(List<TripSync> c) => DB.applyTripSyncs(c);
+  Future<bool> undoSync(int id) => DB.undoTripSync(id);
+  Future<int> undoBatch(String batch) => DB.undoTripSyncBatch(batch);
 }
 
 class DoiChieuPage extends StatefulWidget {
@@ -45,6 +49,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
   List<SpxScan> _scans = [];
   List<Trip> _trips = [];
   List<DateFix> _fixes = [];
+  List<TripSyncLog> _syncs = [];
   DoiChieuResult? _r;
   bool _loading = true, _busy = false;
   StreamSubscription? _sub;
@@ -83,6 +88,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     _scans = await _src.scans();
     _trips = await _src.trips();
     _fixes = await _src.fixes();
+    try { _syncs = await _src.syncs(); } catch (_) { _syncs = []; }
     _r = doiChieu(_ym(_month), _scans, _trips, fixes: _fixes);
     if (widget.source == null) {
       try { await SpxCapture.instance.syncDoiChieu(); } catch (_) {}
@@ -286,19 +292,50 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
       ),
       const SizedBox(height: 6),
       Text('Mở tab Đã giao hàng trên app Tài xế và cuộn hết danh sách. STN đọc thêm thẻ mới, kể cả ngày chuẩn nếu anh mở Thông tin nhiệm vụ.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.35)),
+      if (proposeAll(r).isNotEmpty) ...[
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 44,
+          child: OutlinedButton.icon(
+            key: const ValueKey('dc-sync-all'),
+            style: OutlinedButton.styleFrom(foregroundColor: _kBlue, side: const BorderSide(color: _kBlue), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            onPressed: () => _sync(proposeAll(r), all: true),
+            icon: const Icon(Icons.sync),
+            label: Text('Đồng bộ tất cả theo app tài xế (${proposeAll(r).length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ],
       const SizedBox(height: 12),
+      if (_monthSyncs().isNotEmpty)
+        _group('Đã đồng bộ', _monthSyncs().length, _kGreen, const Color(0xFFE8F5E9), Icons.sync_alt, [
+          if (_monthSyncs().where((e) => e.batch == _monthSyncs().first.batch).length > 1)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: () => _undoBatch(_monthSyncs().first.batch), child: const Text('Hoàn tác lần đồng bộ gần nhất')),
+            ),
+          for (final l in _monthSyncs()) _syncLogCard(l),
+        ]),
       _group('Thiếu trong sổ', r.thieu.length, _kRed, const Color(0xFFFFEBEE), Icons.add_circle_outline, [for (final s in r.thieu) _thieuCard(s)]),
       _group('Sai ngày', r.saiNgay.length + r.fixed.length, _kAmber, const Color(0xFFFFF3E0), Icons.event_busy, [
         for (final f in r.fixed) _fixedCard(f),
         for (final p in r.saiNgay) _saiCard(p),
       ]),
       _group('Sổ có, SPX chưa thấy', r.soChuaThay.length, _kBlue, const Color(0xFFE3F2FD), Icons.swipe_vertical, [for (final t in r.soChuaThay) _soCard(t)]),
-      if (r.soChuaThay.isNotEmpty)
+      if (r.soChuaThay.isNotEmpty || r.chuaQuetToi.isNotEmpty)
         Container(
+          key: const ValueKey('dc-chua-quet-toi'),
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(color: const Color(0xFFE3F2FD), borderRadius: BorderRadius.circular(10)),
-          child: const Text('Có thể anh chưa cuộn tới. Mở tab Đã giao hàng và cuộn tiếp, rồi bấm Quét lại.', style: TextStyle(fontSize: 12, height: 1.35)),
+          child: Text(
+            [
+              'Chỉ so trong khoảng đã quét ${_dm(r.fromDate!)}–${_dm(r.toDate!)}.',
+              if (r.cuonToiNgay != null) 'Cuộn tiếp tới ngày ${_dm(r.cuonToiNgay!)} để đối chiếu ${r.chuaQuetToiTruoc.length} chuyến còn lại.',
+              if (r.chuaQuetToiSau.isNotEmpty) '${r.chuaQuetToiSau.length} chuyến sau ${_dm(r.toDate!)}: kéo lên đầu tab Đã giao hàng rồi bấm Quét lại.',
+              if (r.soChuaThay.isNotEmpty) 'Chuyến trong khoảng này mà SPX chưa thấy: có thể sai mã trip trong sổ.',
+            ].join('\n'),
+            style: const TextStyle(fontSize: 12, height: 1.35),
+          ),
         ),
       _group('Khớp', r.khop.length, _kGreen, const Color(0xFFE8F5E9), Icons.check_circle, [for (final p in r.khop) _khopLine(p)]),
       const SizedBox(height: 6),
@@ -371,6 +408,19 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
             Text(s.routeText, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
             const SizedBox(height: 2),
             Text(_doneText(s), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            if (_r?.goiYKhongMa[s.code] != null) ...[
+              const SizedBox(height: 6),
+              Text('Có thể là chuyến ${_dm(_r!.goiYKhongMa[s.code]!.date)} ${_r!.goiYKhongMa[s.code]!.fromText} > ${_r!.goiYKhongMa[s.code]!.toText} trong sổ chưa ghi mã.', style: const TextStyle(fontSize: 12, color: _kBlue, fontWeight: FontWeight.w600)),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: _kBlue, padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                onPressed: () {
+                  final x = proposeSync(s, _r!.goiYKhongMa[s.code]!);
+                  if (x != null) _sync([x]);
+                },
+                icon: const Icon(Icons.sync, size: 18),
+                label: const Text('Đồng bộ theo app tài xế'),
+              ),
+            ],
           ]),
         ),
         FilledButton(
@@ -424,14 +474,20 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           const SizedBox(height: 6),
           const Text('Chưa mở Thông tin nhiệm vụ — ngày lấy từ thẻ. Bấm vào chuyến trên SPX để lấy ngày chuẩn.', style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: _kAmber)),
         ],
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton(
+        Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+          if (proposeSync(s, t) != null)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: _kBlue, visualDensity: VisualDensity.compact),
+              onPressed: () => _sync([proposeSync(s, t)!]),
+              icon: const Icon(Icons.sync, size: 18),
+              label: const Text('Đồng bộ theo app tài xế'),
+            ),
+          FilledButton(
             style: FilledButton.styleFrom(backgroundColor: _kAmber, visualDensity: VisualDensity.compact),
             onPressed: t.id == null ? null : () => _fix(p),
             child: const Text('Sửa ngày'),
           ),
-        ),
+        ]),
       ]),
     );
   }
@@ -454,6 +510,72 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     await _reload();
     if (mounted) _snack(f == null ? 'Không đổi được ngày' : 'Đã đổi ngày ${_dm(f.oldDate)} → ${_dm(f.newDate)}');
   }
+
+  List<TripSyncLog> _monthSyncs() {
+    final m = _ym(_month);
+    return [for (final l in _syncs) if (!l.undone && (normYmd(l.change.newDate).startsWith(m) || normYmd(l.change.oldDate).startsWith(m))) l];
+  }
+
+  Future<void> _sync(List<TripSync> changes, {bool all = false}) async {
+    if (changes.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(all ? 'Đồng bộ ${changes.length} chuyến theo app tài xế?' : 'Đồng bộ theo app tài xế?'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(shrinkWrap: true, children: [
+            for (final x in changes) ...[
+              Text(x.code, style: const TextStyle(fontWeight: FontWeight.w700)),
+              for (final d in x.diffLines()) Padding(padding: const EdgeInsets.only(left: 8, top: 2), child: Text(d, style: const TextStyle(fontSize: 13))),
+              const SizedBox(height: 8),
+            ],
+            const Text('Giá tiền giữ nguyên. Có thể Hoàn tác.', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: _kGreen)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('HUỶ')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ĐỒNG BỘ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final batch = await _src.applySync(changes);
+    await _reload();
+    if (mounted) _snack(batch == null ? 'Không đồng bộ được (chuyến đã đổi trước đó)' : 'Đã đồng bộ ${changes.length} chuyến. Có thể Hoàn tác.');
+  }
+
+  Future<void> _undoBatch(String batch) async {
+    final n = await _src.undoBatch(batch);
+    await _reload();
+    if (mounted) _snack('Đã hoàn tác $n chuyến');
+  }
+
+  Widget _syncLogCard(TripSyncLog l) => _card(
+        border: const Color(0xFFA5D6A7),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            _chip(_dm(l.change.newDate), color: _kGreen),
+            const SizedBox(width: 6),
+            Expanded(child: Text(l.code, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+            _badge('Đã đồng bộ', _kGreen),
+          ]),
+          const SizedBox(height: 4),
+          for (final d in l.change.diffLines()) Text(d, style: const TextStyle(fontSize: 12)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: _kGreen, visualDensity: VisualDensity.compact),
+              onPressed: () async {
+                final ok = await _src.undoSync(l.id);
+                await _reload();
+                if (mounted) _snack(ok ? 'Đã hoàn tác' : 'Chuyến đã đổi tay sau đó, giữ nguyên');
+              },
+              child: const Text('Hoàn tác'),
+            ),
+          ),
+        ]),
+      );
 
   Widget _fixedCard(DoiChieuFixed x) {
     final f = x.fix;
