@@ -60,6 +60,12 @@ object SpxPlugin {
                         store.setDcSync(toMap(args?.get("so")), toMap(args?.get("done")))
                         val from = args?.get("from")?.toString()
                         if (!from.isNullOrBlank()) store.dcFrom = from
+                        val days = args?.get("soDays")
+                        if (days is Map<*, *>) {
+                            val m = HashMap<String, Int>()
+                            for ((k, v) in days) if (k != null && v is Number) m[k.toString()] = v.toInt()
+                            store.setDcSoDays(m)
+                        }
                         result.success(null)
                     }
                     "consumeLaunchAction" -> {

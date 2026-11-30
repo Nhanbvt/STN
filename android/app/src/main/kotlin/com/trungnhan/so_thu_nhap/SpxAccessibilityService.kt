@@ -216,7 +216,8 @@ class SpxAccessibilityService : AccessibilityService() {
             else if (old.isEmpty() && eff.isNotEmpty()) dcSession[c.code] = eff
         }
         val p = DcLogic.progress(dcSession, fresh, store.dcFrom)
-        val msg = DcLogic.progressMessage(p)
+        val so = if (p.done) DcLogic.soCount(store.dcSoDays(), p.start, p.newest) else null
+        val msg = DcLogic.progressMessage(p, so)
         if (fresh > 0) vibrate()
         if (msg != dcProgressText) {
             dcProgressText = msg

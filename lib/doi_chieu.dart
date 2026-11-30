@@ -524,3 +524,36 @@ DiffLists diffLists(DoiChieuResult r) {
   daGiaoCo.sort(by);
   return DiffLists(soCo, daGiaoCo);
 }
+
+/// Thống kê đầu màn Đối chiếu, trong khoảng đã quét [from]..[to].
+class ScanStats {
+  final String? from, to;
+  /// Số chuyến app Tài xế quét được (trong khoảng đã quét).
+  final int spx;
+  /// Số chuyến STN đã lưu trong cùng khoảng ngày (cả chuyến chưa ghi mã).
+  final int so;
+  final int khopMa, soOnly, daGiaoOnly;
+  const ScanStats({this.from, this.to, required this.spx, required this.so, required this.khopMa, required this.soOnly, required this.daGiaoOnly});
+}
+
+ScanStats scanStats(DoiChieuResult r, List<Trip> soTrips) {
+  final from = r.fromDate, to = r.toDate;
+  final so = from == null
+      ? 0
+      : soTrips.where((t) {
+          final d = normYmd(t.date);
+          return d.compareTo(from) >= 0 && d.compareTo(to!) <= 0;
+        }).length;
+  final d = diffLists(r);
+  return ScanStats(from: from, to: to, spx: r.scanned.length, so: so, khopMa: r.khopMa, soOnly: d.soCo.length, daGiaoOnly: d.daGiaoCo.length);
+}
+
+/// Số chuyến sổ theo ngày (mọi chuyến, kể cả chưa ghi mã): gửi sang native để thông báo "Đủ rồi" ghi số sổ đã lưu.
+Map<String, int> soDayCounts(List<Trip> soTrips) {
+  final m = <String, int>{};
+  for (final t in soTrips) {
+    final d = normYmd(t.date);
+    m[d] = (m[d] ?? 0) + 1;
+  }
+  return m;
+}

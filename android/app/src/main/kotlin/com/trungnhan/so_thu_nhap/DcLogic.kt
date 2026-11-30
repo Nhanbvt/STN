@@ -182,7 +182,15 @@ object DcLogic {
         return Progress(session.size, inRange, fresh, oldest, newest, start, done)
     }
 
-    fun progressMessage(p: Progress): String = when {
+    /** Số chuyến sổ đã lưu trong khoảng [from]..[to] (theo ngày). */
+    fun soCount(soDays: Map<String, Int>, from: String?, to: String?): Int? {
+        if (from == null || to == null || soDays.isEmpty()) return null
+        return soDays.entries.filter { it.key >= from && it.key <= to }.sumOf { it.value }
+    }
+
+    /** [so]: số chuyến STN đã lưu trong kỳ (null nếu chưa đồng bộ từ app). */
+    fun progressMessage(p: Progress, so: Int? = null): String = when {
+        p.done && so != null -> "Đủ rồi: app Tài xế ${p.inRange} chuyến, STN đã lưu $so chuyến. Mở Đối chiếu"
         p.done -> "Đủ rồi, ${p.inRange} chuyến, mở Đối chiếu"
         p.fresh > 0 -> if (p.oldest != null) "Đã đọc ${p.total} chuyến (đến ${dm(p.oldest)}), kéo tiếp xuống" else "Đã đọc ${p.total} chuyến, kéo tiếp xuống"
         else -> "Trang này đã đọc rồi, kéo tiếp"

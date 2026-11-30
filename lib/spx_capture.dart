@@ -130,8 +130,10 @@ class SpxCapture {
   Future<void> syncDoiChieu({String? from}) async {
     if (!isAndroid) return;
     try {
+      final trips = await DB.trips();
       await _ch.invokeMethod('syncDoiChieu', <String, Object>{
-        ...doiChieuSyncPayload(await DB.trips(), await DB.spxScans()),
+        ...doiChieuSyncPayload(trips, await DB.spxScans()),
+        'soDays': soDayCounts(trips),
         if (from != null && from.isNotEmpty) 'from': from,
       });
     } catch (_) {}

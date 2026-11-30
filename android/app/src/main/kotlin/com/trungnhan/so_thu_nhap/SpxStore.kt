@@ -202,6 +202,20 @@ class SpxStore(ctx: Context) {
         get() = try { safeGetString("dc_from", "").ifBlank { null } } catch (_: Exception) { null }
         set(v) { try { p.edit().putString("dc_from", v ?: "").apply() } catch (_: Exception) {} }
 
+    /** Số chuyến sổ theo ngày (mọi chuyến): yyyy-MM-dd → số. */
+    fun dcSoDays(): Map<String, Int> = synchronized(dcLock) {
+        val o = readObj("dc_so_days")
+        val m = HashMap<String, Int>()
+        for (k in o.keys()) m[k] = o.optInt(k)
+        m
+    }
+
+    fun setDcSoDays(m: Map<String, Int>) {
+        synchronized(dcLock) {
+            try { p.edit().putString("dc_so_days", JSONObject(m as Map<*, *>).toString()).apply() } catch (_: Exception) {}
+        }
+    }
+
     /** Flutter gửi sang: mã → ngày trong sổ, mã → ngày "Đã giao hàng" đã biết. */
     fun setDcSync(so: Map<String, String>, done: Map<String, String>) {
         synchronized(dcLock) {

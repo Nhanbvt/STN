@@ -50,6 +50,25 @@ void main() {
     expect(d.daGiaoCo.map((e) => e.code), isNot(contains('LT0DIFFTEST0077')));
   });
 
+  test('thống kê: app Tài xế quét được, STN đã lưu cùng khoảng ngày, khớp mã, lệch hai bên', () {
+    final r = doiChieu('2026-11', kScans, soTrips());
+    final st = scanStats(r, soTrips());
+    expect([st.from, st.to], ['2026-11-10', '2026-11-25']);
+    expect([st.spx, st.so, st.khopMa, st.soOnly, st.daGiaoOnly], [4, 3, 1, 2, 3]);
+    expect(soDayCounts(soTrips())['2026-11-15'], 1);
+  });
+
+  testWidgets('màn Đối chiếu: thẻ thống kê ở đầu', (t) async {
+    await t.binding.setSurfaceSize(const Size(420, 3200));
+    await t.pumpWidget(MaterialApp(home: DoiChieuPage(source: _Src(), initialMonth: DateTime(2026, 11))));
+    await t.pumpAndSettle();
+    expect(find.text('Thống kê 10/11–25/11'), findsOneWidget);
+    String v(String k) => (t.widget(find.byKey(ValueKey('dc-stat-$k'))) as Text).data!;
+    expect([v('spx'), v('so'), v('khop'), v('so-only'), v('dg-only')], ['4', '3', '1', '2', '3']);
+    expect(t.getTopLeft(find.byKey(const ValueKey('dc-stats'))).dy < t.getTopLeft(find.byKey(const ValueKey('dc-rescan'))).dy, isTrue);
+    await t.binding.setSurfaceSize(null);
+  });
+
   testWidgets('màn Đối chiếu: 2 danh sách có tổng, nút copy cạnh nút X', (t) async {
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

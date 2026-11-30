@@ -292,6 +292,8 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           ],
         ]),
       ),
+      const SizedBox(height: 10),
+      _statsCard(r),
       const SizedBox(height: 12),
       SizedBox(
         height: 46,
@@ -850,6 +852,36 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           ),
         ]),
       ),
+    );
+  }
+
+  Widget _statsCard(DoiChieuResult r) {
+    final st = scanStats(r, _trips);
+    Widget cell(String key, String label, int n, Color c) => Expanded(
+          child: Column(children: [
+            Text('$n', key: ValueKey('dc-stat-$key'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: c)),
+            Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.2)),
+          ]),
+        );
+    return Container(
+      key: const ValueKey('dc-stats'),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.shade300)),
+      child: Column(children: [
+        Text(st.from == null ? 'Thống kê' : 'Thống kê ${_dm(st.from!)}–${_dm(st.to!)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+        const SizedBox(height: 8),
+        Row(children: [
+          cell('spx', 'App Tài xế\nquét được', st.spx, _kRed),
+          cell('so', 'STN\nđã lưu', st.so, _kBlue),
+          cell('khop', 'Khớp mã', st.khopMa, _kGreen),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          cell('so-only', 'Sổ có,\nĐã giao không', st.soOnly, Colors.blueGrey),
+          cell('dg-only', 'Đã giao có,\nSổ không', st.daGiaoOnly, _kAmber),
+          const Expanded(child: SizedBox()),
+        ]),
+      ]),
     );
   }
 }

@@ -90,6 +90,10 @@ BD A Mega SOC
         val p2 = DcLogic.progress(s2, 2, null)
         assertTrue(p2.done)
         assertEquals("Đủ rồi, 3 chuyến, mở Đối chiếu", DcLogic.progressMessage(p2))
+        val so = DcLogic.soCount(mapOf("2026-10-31" to 2, "2026-11-01" to 1, "2026-11-18" to 1, "2026-11-29" to 2, "2026-11-30" to 1), p2.start, p2.newest)
+        assertEquals(4, so)
+        assertEquals("Đủ rồi: app Tài xế 3 chuyến, STN đã lưu 4 chuyến. Mở Đối chiếu", DcLogic.progressMessage(p2, so))
+        assertEquals(null, DcLogic.soCount(emptyMap(), p2.start, p2.newest))
         // Đúng ngày 1: còn chuyến mới thì kéo tiếp; kéo không còn gì mới thì đủ.
         val s3 = s1 + mapOf("LT0C" to "2026-11-01")
         assertFalse(DcLogic.progress(s3, 1, null).done)
