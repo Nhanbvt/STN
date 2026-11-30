@@ -49,7 +49,8 @@ object DcLogic {
             var after = text.substring(ms[i].range.last + 1, afterEnd)
             val st = STATIONS.find(after)
             if (st != null) after = after.substring(0, st.range.first)
-            val date = lastDate(before) ?: lastDate(after) ?: today
+            // Thẻ bị cắt mép không có ngày: để trống (không đoán là hôm nay), giữ ngày đã lưu trước đó.
+            val date = lastDate(before) ?: lastDate(after) ?: ""
             val times = TIME.findAll(after).map { norm(it.groupValues[1], it.groupValues[2]) }.toList()
             if (times.isEmpty()) continue
             out.add(DcCard(code, date, times.first(), if (times.size >= 2) times.last() else ""))
@@ -76,40 +77,66 @@ object DcLogic {
         } catch (_: Exception) { d }
     }
 
+    private fun minusDays(d: String, n: Int): String {
+        return try {
+            val c = java.util.Calendar.getInstance()
+            val p = d.split("-").map { it.toInt() }
+            c.clear()
+            c.set(p[0], p[1] - 1, p[2])
+            c.add(java.util.Calendar.DAY_OF_MONTH, -n)
+            "%04d-%02d-%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+        } catch (_: Exception) { d }
+    }
+
+    /**
+     * Mã được tự đưa vào Chuyến chờ (và báo "Đã lấy N chuyến"): bỏ thẻ cũ hơn hôm nay − 2 ngày (tab Đã giao hàng).
+     * Đồng bộ với autoPendingCutoff trong lib/spx_capture.dart.
+     */
+    fun autoPendingCodes(codes: List<String>, cards: List<DcCard>, today: String): List<String> {
+        val cutoff = minusDays(today, 2)
+        val screenOld = cards.any { it.cardDate.isNotEmpty() && it.cardDate < cutoff }
+        // Thẻ cũ, và thẻ cắt mép (không thấy ngày) nằm chung màn với thẻ cũ.
+        val old = cards.filter { (it.cardDate.isNotEmpty() && it.cardDate < cutoff) || (it.cardDate.isEmpty() && screenOld) }.map { it.code.uppercase() }.toHashSet()
+        return codes.filter { it.uppercase() !in old }
+    }
+
     /** Ngày tính: ngày "Đã giao hàng" nếu đã biết; không thì ngày thẻ, qua đêm (giờ đến < giờ đi) cộng 1 ngày. */
     fun effective(c: DcCard, done: String?): String {
         if (!done.isNullOrBlank()) return done
+        if (c.cardDate.isEmpty()) return ""
         val a = minutes(c.dep)
         val b = minutes(c.arr)
         return if (a != null && b != null && b < a) plusOneDay(c.cardDate) else c.cardDate
     }
 
     /** Màn giống tab Đã giao hàng: có thẻ ngày trước hôm nay (tab Cần giao chỉ có chuyến hôm nay/sắp tới). */
-    fun looksDelivered(cards: List<DcCard>, today: String): Boolean = cards.any { it.cardDate < today }
+    fun looksDelivered(cards: List<DcCard>, today: String): Boolean = cards.any { it.cardDate.isNotEmpty() && it.cardDate < today }
 
-    data class Summary(val month: String, val scanned: Int, val need: Int)
+    data class Summary(val month: String, val scanned: Int, val need: Int, val lechNgay: Int = 0)
 
-    /** Tóm tắt tháng [month]: số thẻ đã quét có ngày tính trong tháng, số cần xem (thiếu trong sổ hoặc khác ngày sổ). */
+    /** Tóm tắt tháng [month], so MÃ TRIP trước (trên cả sổ): [need] = mã chưa có trong sổ; [lechNgay] = khớp mã nhưng khác ngày. */
     fun summary(month: String, scans: Map<String, DcCard>, so: Map<String, String>, done: Map<String, String>): Summary {
         var n = 0
         var need = 0
+        var lech = 0
         for ((code, c) in scans) {
             val eff = effective(c, done[code])
-            if (!eff.startsWith(month)) continue
+            val s = so[code.uppercase()]
+            if (!eff.startsWith(month) && !(s != null && s.startsWith(month))) continue
             n++
-            val s = so[code]
-            if (s == null || s != eff) need++
+            if (s == null) need++ else if (eff.isNotEmpty() && s != eff) lech++
         }
-        return Summary(month, n, need)
+        return Summary(month, n, need, lech)
     }
 
     /** Tháng của lượt quét hiện tại: tháng của ngày tính mới nhất trong các thẻ vừa thấy. */
     fun monthOf(cards: List<DcCard>, done: Map<String, String>): String? =
-        cards.map { effective(it, done[it.code]) }.maxOrNull()?.take(7)
+        cards.map { effective(it, done[it.code]) }.filter { it.isNotEmpty() }.maxOrNull()?.take(7)
 
     fun message(s: Summary): String {
         val m = s.month.substringAfter('-').trimStart('0')
-        val tail = if (s.need > 0) "${s.need} cần xem" else "tất cả khớp sổ"
+        var tail = if (s.need > 0) "${s.need} mã chưa có trong sổ" else "mã trip khớp sổ hết"
+        if (s.lechNgay > 0) tail += ", ${s.lechNgay} lệch ngày"
         return "Đối chiếu SPX: đã quét ${s.scanned} chuyến tháng $m, $tail"
     }
 }

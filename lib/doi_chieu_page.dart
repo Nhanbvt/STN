@@ -31,6 +31,8 @@ class DoiChieuSource {
   Future<String?> applySync(List<TripSync> c) => DB.applyTripSyncs(c);
   Future<bool> undoSync(int id) => DB.undoTripSync(id);
   Future<int> undoBatch(String batch) => DB.undoTripSyncBatch(batch);
+  Future<void> deleteTrip(int id) async => DB.deleteTrip(id);
+  Future<void> restoreTrip(Trip t) => DB.restoreTrip(t);
 }
 
 class DoiChieuPage extends StatefulWidget {
@@ -38,7 +40,9 @@ class DoiChieuPage extends StatefulWidget {
   final String? vehicle;
   final DateTime? initialMonth;
   final DateTime Function()? now;
-  const DoiChieuPage({super.key, this.source, this.vehicle, this.initialMonth, this.now});
+  /// Bước 3: mở Check tiền công ty (màn đó vẫn cần mã kích hoạt).
+  final VoidCallback? onOpenCheckTien;
+  const DoiChieuPage({super.key, this.source, this.vehicle, this.initialMonth, this.now, this.onOpenCheckTien});
   @override
   State<DoiChieuPage> createState() => _DoiChieuPageState();
 }
@@ -172,6 +176,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
 
   List<Widget> _emptyBody() => [
         _monthBar(showLabel: true),
+        ..._dupGroup(),
         const SizedBox(height: 14),
         Card(
           child: Padding(
@@ -255,8 +260,8 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
   }
 
   List<Widget> _resultBody(DoiChieuResult r) {
-    final need = r.canXem;
-    final pct = r.scanned.isEmpty ? 0.0 : r.khop.length / r.scanned.length;
+    final need = r.canXemMa;
+    final pct = r.scanned.isEmpty ? 0.0 : r.khopMa / r.scanned.length;
     return [
       _monthBar(showLabel: false),
       const SizedBox(height: 12),
@@ -264,19 +269,23 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.black87)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Đã quét ${r.scanned.length} chuyến tháng ${_month.month}, từ ${_dm(r.fromDate!)} đến ${_dm(r.toDate!)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, height: 1.3)),
+          Text(r.fromDate == null ? 'Đã quét ${r.scanned.length} chuyến tháng ${_month.month}' : 'Đã quét ${r.scanned.length} chuyến tháng ${_month.month}, từ ${_dm(r.fromDate!)} đến ${_dm(r.toDate!)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, height: 1.3)),
           const SizedBox(height: 10),
           ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: pct, minHeight: 10, color: _kGreen, backgroundColor: const Color(0xFFE0E0E0))),
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: Text('${r.khop.length} chuyến khớp với sổ', style: const TextStyle(color: _kGreen, fontWeight: FontWeight.w700, fontSize: 13))),
+            Expanded(child: Text('${r.khopMa}/${r.scanned.length} mã trip khớp sổ', key: const ValueKey('dc-khop-ma'), style: const TextStyle(color: _kGreen, fontWeight: FontWeight.w700, fontSize: 13))),
             if (need > 0)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                 decoration: BoxDecoration(color: const Color(0xFFFFF3E0), borderRadius: BorderRadius.circular(11)),
-                child: Text('$need cần xem', style: const TextStyle(color: _kAmber, fontWeight: FontWeight.w700, fontSize: 12)),
+                child: Text('$need mã cần xem', style: const TextStyle(color: _kAmber, fontWeight: FontWeight.w700, fontSize: 12)),
               ),
           ]),
+          if (r.saiNgay.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('Bước sau: ${r.saiNgay.length} chuyến khớp mã nhưng lệch ngày', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          ],
         ]),
       ),
       const SizedBox(height: 12),
@@ -292,36 +301,13 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
       ),
       const SizedBox(height: 6),
       Text('Mở tab Đã giao hàng trên app Tài xế và cuộn hết danh sách. STN đọc thêm thẻ mới, kể cả ngày chuẩn nếu anh mở Thông tin nhiệm vụ.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.35)),
-      if (proposeAll(r).isNotEmpty) ...[
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 44,
-          child: OutlinedButton.icon(
-            key: const ValueKey('dc-sync-all'),
-            style: OutlinedButton.styleFrom(foregroundColor: _kBlue, side: const BorderSide(color: _kBlue), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-            onPressed: () => _sync(proposeAll(r), all: true),
-            icon: const Icon(Icons.sync),
-            label: Text('Đồng bộ tất cả theo app tài xế (${proposeAll(r).length})', style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ),
-      ],
-      const SizedBox(height: 12),
-      if (_monthSyncs().isNotEmpty)
-        _group('Đã đồng bộ', _monthSyncs().length, _kGreen, const Color(0xFFE8F5E9), Icons.sync_alt, [
-          if (_monthSyncs().where((e) => e.batch == _monthSyncs().first.batch).length > 1)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(onPressed: () => _undoBatch(_monthSyncs().first.batch), child: const Text('Hoàn tác lần đồng bộ gần nhất')),
-            ),
-          for (final l in _monthSyncs()) _syncLogCard(l),
-        ]),
+      _step(1, 'So mã trip', 'Khớp / thiếu / gõ sai / trùng', done: r.canXemMa == 0 && tripsTrungMa(_trips).isEmpty),
+      ..._dupGroup(),
       _group('Thiếu trong sổ', r.thieu.length, _kRed, const Color(0xFFFFEBEE), Icons.add_circle_outline, [for (final s in r.thieu) _thieuCard(s)]),
-      _group('Sai ngày', r.saiNgay.length + r.fixed.length, _kAmber, const Color(0xFFFFF3E0), Icons.event_busy, [
-        for (final f in r.fixed) _fixedCard(f),
-        for (final p in r.saiNgay) _saiCard(p),
-      ]),
-      _group('Sổ có, SPX chưa thấy', r.soChuaThay.length, _kBlue, const Color(0xFFE3F2FD), Icons.swipe_vertical, [for (final t in r.soChuaThay) _soCard(t)]),
-      if (r.soChuaThay.isNotEmpty || r.chuaQuetToi.isNotEmpty)
+      _group('Mã trong sổ có thể gõ sai', r.goSai.length, _kAmber, const Color(0xFFFFF8E1), Icons.spellcheck, [for (final p in r.goSai) _goSaiCard(p)]),
+      _group('Khớp', r.khop.length, _kGreen, const Color(0xFFE8F5E9), Icons.check_circle, [for (final p in r.khop) _khopLine(p)]),
+      _group('Sổ có, SPX chưa thấy', r.soChuaThay.length, Colors.blueGrey, const Color(0xFFE3F2FD), Icons.swipe_vertical, [for (final t in r.soChuaThay) _soCard(t)]),
+      if (r.fromDate != null && (r.soChuaThay.isNotEmpty || r.chuaQuetToi.isNotEmpty))
         Container(
           key: const ValueKey('dc-chua-quet-toi'),
           margin: const EdgeInsets.only(bottom: 8),
@@ -332,12 +318,41 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
               'Chỉ so trong khoảng đã quét ${_dm(r.fromDate!)}–${_dm(r.toDate!)}.',
               if (r.cuonToiNgay != null) 'Cuộn tiếp tới ngày ${_dm(r.cuonToiNgay!)} để đối chiếu ${r.chuaQuetToiTruoc.length} chuyến còn lại.',
               if (r.chuaQuetToiSau.isNotEmpty) '${r.chuaQuetToiSau.length} chuyến sau ${_dm(r.toDate!)}: kéo lên đầu tab Đã giao hàng rồi bấm Quét lại.',
-              if (r.soChuaThay.isNotEmpty) 'Chuyến trong khoảng này mà SPX chưa thấy: có thể sai mã trip trong sổ.',
+              if (r.soChuaThay.isNotEmpty) '"Sổ có, SPX chưa thấy" chỉ để tham khảo: app Tài xế đôi khi thiếu 1–2 chuyến so với sổ, không phải lỗi. Tiền thiếu thì xem Check tiền công ty.',
             ].join('\n'),
             style: const TextStyle(fontSize: 12, height: 1.35),
           ),
         ),
-      _group('Khớp', r.khop.length, _kGreen, const Color(0xFFE8F5E9), Icons.check_circle, [for (final p in r.khop) _khopLine(p)]),
+      _step(2, 'Đồng bộ ngày', 'Chỉ sửa ngày theo app tài xế (chấm công). Giờ, nơi đi/đến tính sau.', done: r.saiNgay.isEmpty),
+      if (proposeAll(r).isNotEmpty) ...[
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 44,
+          child: OutlinedButton.icon(
+            key: const ValueKey('dc-sync-all'),
+            style: OutlinedButton.styleFrom(foregroundColor: _kBlue, side: const BorderSide(color: _kBlue), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            onPressed: () => _sync(proposeAll(r), all: true),
+            icon: const Icon(Icons.sync),
+            label: Text('Đồng bộ ngày tất cả theo app tài xế (${proposeAll(r).length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ],
+      const SizedBox(height: 8),
+      if (_monthSyncs().isNotEmpty)
+        _group('Đã đồng bộ', _monthSyncs().length, _kGreen, const Color(0xFFE8F5E9), Icons.sync_alt, [
+          if (_monthSyncs().where((e) => e.batch == _monthSyncs().first.batch).length > 1)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: () => _undoBatch(_monthSyncs().first.batch), child: const Text('Hoàn tác lần đồng bộ gần nhất')),
+            ),
+          for (final l in _monthSyncs()) _syncLogCard(l),
+        ]),
+      _group('Khớp mã, sai ngày', r.saiNgay.length + r.fixed.length, _kAmber, const Color(0xFFFFF3E0), Icons.event_busy, [
+        for (final f in r.fixed) _fixedCard(f),
+        for (final p in r.saiNgay) _saiCard(p),
+      ]),
+      _step(3, 'So tiền công ty', 'Xem công ty trả thiếu hay lệch trip nào', done: false),
+      _checkTienButton(ready: r.canXemMa == 0 && tripsTrungMa(_trips).isEmpty && r.saiNgay.isEmpty),
       const SizedBox(height: 6),
       Text('Nút Thêm đưa chuyến vào Chuyến chờ để anh chọn giá rồi lưu, với mã trip, ngày chuẩn và hành trình lấy từ thẻ SPX.', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600, height: 1.35)),
     ];
@@ -418,7 +433,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
                   if (x != null) _sync([x]);
                 },
                 icon: const Icon(Icons.sync, size: 18),
-                label: const Text('Đồng bộ theo app tài xế'),
+                label: const Text('Điền mã theo SPX'),
               ),
             ],
           ]),
@@ -428,6 +443,124 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           onPressed: () => _add(s),
           child: const Text('Thêm'),
         ),
+      ]),
+    );
+  }
+
+  Widget _step(int n, String title, String sub, {required bool done}) => Padding(
+        key: ValueKey('dc-step-$n'),
+        padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+        child: Row(children: [
+          CircleAvatar(radius: 13, backgroundColor: done ? _kGreen : _kRed, child: done ? const Icon(Icons.check, size: 16, color: Colors.white) : Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13))),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Bước $n · $title', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(sub, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          ])),
+        ]),
+      );
+
+  Widget _checkTienButton({required bool ready}) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            height: 46,
+            child: ready
+                ? FilledButton.icon(
+                    key: const ValueKey('dc-check-tien'),
+                    style: FilledButton.styleFrom(backgroundColor: _kGreen, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    onPressed: widget.onOpenCheckTien,
+                    icon: const Icon(Icons.payments_outlined, color: Colors.white),
+                    label: const Text('So tiền với công ty', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                  )
+                : OutlinedButton.icon(
+                    key: const ValueKey('dc-check-tien'),
+                    style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    onPressed: widget.onOpenCheckTien,
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('So tiền với công ty'),
+                  ),
+          ),
+          if (!ready) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Nên xong Bước 1 và 2 trước để so tiền cho chuẩn.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+        ]),
+      );
+
+  List<Widget> _dupGroup() => [
+        if (tripsTrungMa(_trips).isNotEmpty)
+        _group('Chuyến trùng mã trong sổ', tripsTrungMa(_trips).length, _kRed, const Color(0xFFFCE4EC), Icons.content_copy, [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: Text('Cùng một mã trip ghi nhiều lần. Nếu là chuyến nhập trùng thì xoá bớt; nếu là 2 chuyến khác nhau thì sửa mã của một chuyến theo SPX. App không tự xoá.', style: TextStyle(fontSize: 12, color: Colors.grey.shade800, height: 1.35)),
+          ),
+          for (final g in tripsTrungMa(_trips)) _dupCard(g),
+        ]),
+      ];
+
+  Widget _dupCard(List<Trip> g) => _card(
+        border: const Color(0xFFF8BBD0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tripCodeOf(g.first.note) ?? '', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+          for (final t in g)
+            Row(children: [
+              _chip(_dm(t.date), color: _kRed),
+              const SizedBox(width: 6),
+              Expanded(child: Text('${t.fromText} > ${t.toText} · ${t.price}đ', style: const TextStyle(fontSize: 13))),
+              TextButton(key: ValueKey('dc-dup-del-${t.id}'), onPressed: t.id == null ? null : () => _deleteDup(t), child: const Text('Xoá')),
+            ]),
+        ]),
+      );
+
+  Future<void> _deleteDup(Trip t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Xoá chuyến trùng mã?'),
+        content: Text('${tripCodeOf(t.note) ?? ''}\n${_dm(t.date)} · ${t.fromText} > ${t.toText} · ${t.price}đ\nChuyến còn lại giữ nguyên. Có thể Hoàn tác ngay sau khi xoá.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('HUỶ')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('XOÁ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final copy = Trip(id: t.id, date: t.date, route: t.route, from: List.of(t.from), to: List.of(t.to), bandId: t.bandId, price: t.price, note: t.note, vehicle: t.vehicle);
+    await _src.deleteTrip(t.id!);
+    await _reload();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 8),
+      content: Text('Đã xoá chuyến ${_dm(copy.date)}'),
+      action: SnackBarAction(label: 'Hoàn tác', onPressed: () async {
+        await _src.restoreTrip(copy);
+        await _reload();
+      }),
+    ));
+  }
+
+  Widget _goSaiCard(DoiChieuPair p) {
+    final soCode = tripCodeOf(p.trip.note) ?? '';
+    return _card(
+      border: const Color(0xFFFFE082),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [_chip(_dm(p.scan.effectiveDate), color: _kAmber), const SizedBox(width: 6), Expanded(child: Text(p.scan.routeText, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)))]),
+        const SizedBox(height: 6),
+        Text('Sổ: $soCode (${_dm(p.trip.date)})', style: const TextStyle(fontSize: 13)),
+        Text('SPX: ${p.scan.code}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _kGreen)),
+        const SizedBox(height: 2),
+        Text('Lệch 1 ký tự. Nếu đúng là gõ nhầm thì sửa theo SPX; nếu là 2 chuyến khác nhau thì bấm Thêm.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          TextButton(onPressed: () => _add(p.scan), child: const Text('Thêm')),
+          const SizedBox(width: 6),
+          FilledButton(
+            key: ValueKey('dc-fix-code-${p.scan.code}'),
+            style: FilledButton.styleFrom(backgroundColor: _kAmber, visualDensity: VisualDensity.compact),
+            onPressed: () {
+              final x = proposeCodeFix(p.scan, p.trip);
+              if (x != null) _sync([x], title: 'Sửa mã trong sổ theo SPX?');
+            },
+            child: const Text('Sửa mã theo SPX'),
+          ),
+        ]),
       ]),
     );
   }
@@ -475,13 +608,6 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           const Text('Chưa mở Thông tin nhiệm vụ — ngày lấy từ thẻ. Bấm vào chuyến trên SPX để lấy ngày chuẩn.', style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: _kAmber)),
         ],
         Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
-          if (proposeSync(s, t) != null)
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: _kBlue, visualDensity: VisualDensity.compact),
-              onPressed: () => _sync([proposeSync(s, t)!]),
-              icon: const Icon(Icons.sync, size: 18),
-              label: const Text('Đồng bộ theo app tài xế'),
-            ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: _kAmber, visualDensity: VisualDensity.compact),
             onPressed: t.id == null ? null : () => _fix(p),
@@ -516,12 +642,12 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     return [for (final l in _syncs) if (!l.undone && (normYmd(l.change.newDate).startsWith(m) || normYmd(l.change.oldDate).startsWith(m))) l];
   }
 
-  Future<void> _sync(List<TripSync> changes, {bool all = false}) async {
+  Future<void> _sync(List<TripSync> changes, {bool all = false, String? title}) async {
     if (changes.isEmpty) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(all ? 'Đồng bộ ${changes.length} chuyến theo app tài xế?' : 'Đồng bộ theo app tài xế?'),
+        title: Text(title ?? (all ? 'Đồng bộ ${changes.length} chuyến theo app tài xế?' : 'Đồng bộ theo app tài xế?')),
         content: SizedBox(
           width: double.maxFinite,
           child: ListView(shrinkWrap: true, children: [

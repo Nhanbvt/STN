@@ -31,7 +31,9 @@ class SpxStop {
 class SpxParsedTrip {
   final String code, date, stations, rawText;
   final List<SpxStop> stops;
-  const SpxParsedTrip({required this.code, required this.date, required this.stops, this.stations = '', this.rawText = ''});
+  /// Thẻ không có ngày trên màn (bị cắt ở mép): [date] là ngày hôm nay đoán tạm.
+  final bool dateGuessed;
+  const SpxParsedTrip({required this.code, required this.date, required this.stops, this.stations = '', this.rawText = '', this.dateGuessed = false});
 
   String get depTime => stops.isEmpty ? '' : stops.first.time;
   String get depPlace => stops.isEmpty ? '' : stops.first.name;
@@ -186,11 +188,12 @@ List<SpxParsedTrip> parseSpxScreen(String text, {DateTime? now}) {
     final before = text.substring(beforeStart, matches[i].start);
     final afterEnd = i + 1 < matches.length ? matches[i + 1].start : text.length;
     final after = text.substring(matches[i].end, afterEnd);
-    final date = _dateBeforeCode(before) ?? _dateBeforeStations(after) ?? today;
+    final found = _dateBeforeCode(before) ?? _dateBeforeStations(after);
+    final date = found ?? today;
     final stations = _stationsOf(after);
     final stops = _stopsOf(after);
     if (namedStopCount(stops) < 1) continue;
-    out.add(SpxParsedTrip(code: code, date: date, stops: stops, stations: stations.isEmpty ? '${stops.length} Trạm' : '$stations Trạm', rawText: text));
+    out.add(SpxParsedTrip(code: code, date: date, stops: stops, stations: stations.isEmpty ? '${stops.length} Trạm' : '$stations Trạm', rawText: text, dateGuessed: found == null));
   }
   return out;
 }

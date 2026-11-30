@@ -48,9 +48,34 @@ BD A Mega SOC
         assertEquals("2026-11", DcLogic.monthOf(cards, done))
         val s = DcLogic.summary("2026-11", scans, so, done)
         assertEquals(3, s.scanned)
-        assertEquals(2, s.need) // 00023 sai ngày, 00034 thiếu trong sổ
-        assertEquals("Đối chiếu SPX: đã quét 3 chuyến tháng 11, 2 cần xem", DcLogic.message(s))
+        assertEquals(1, s.need) // so mã trước: chỉ 00034 thiếu trong sổ
+        assertEquals(1, s.lechNgay) // 00023 khớp mã, lệch ngày
+        assertEquals("Đối chiếu SPX: đã quét 3 chuyến tháng 11, 1 mã chưa có trong sổ, 1 lệch ngày", DcLogic.message(s))
         val ok = DcLogic.summary("2026-11", scans, so + mapOf("LT0DCTEST00023" to "2026-11-30", "LT0DCTEST00034" to "2026-11-28"), done)
-        assertEquals("Đối chiếu SPX: đã quét 3 chuyến tháng 11, tất cả khớp sổ", DcLogic.message(ok))
+        assertEquals("Đối chiếu SPX: đã quét 3 chuyến tháng 11, mã trip khớp sổ hết", DcLogic.message(ok))
+        // Sổ ghi nhầm sang tháng 12 vẫn khớp mã (không tính là thiếu).
+        val other = DcLogic.summary("2026-11", scans, so + mapOf("LT0DCTEST00034" to "2026-12-01"), done)
+        assertEquals(0, other.need)
+    }
+
+    @Test fun oldDeliveredCardsDoNotAutoPend() {
+        val cards = DcLogic.parseCards(tab, "2026-11-30")
+        val codes = cards.map { it.code } + "LT0DCTESTNOCARD"
+        // Hôm nay 30/11: mốc 28/11, cả ba thẻ còn nhận. Hôm 03/12: mốc 01/12, cả ba là thẻ cũ; mã không có thẻ vẫn nhận.
+        assertEquals(codes, DcLogic.autoPendingCodes(codes, cards, "2026-11-30"))
+        assertEquals(listOf("LT0DCTESTNOCARD"), DcLogic.autoPendingCodes(codes, cards, "2026-12-03"))
+    }
+
+    @Test fun cutCardHasNoGuessedDate() {
+        val cut = "Đã giao hàng (88)\nLT0DCTEST00099\n09:00\nGV Hub\n11:00\nBD A Mega SOC\n2 Trạm\n"
+        val c = DcLogic.parseCards(cut, "2026-11-30").single()
+        assertEquals("", c.cardDate)
+        assertEquals("", DcLogic.effective(c, null))
+        assertFalse(DcLogic.looksDelivered(listOf(c), "2026-11-30"))
+        // Thẻ cắt mép chung màn với thẻ cũ: không báo "Đã lấy"; đứng một mình (tab Cần giao) thì vẫn báo.
+        val mixed = cut + "2026-11-20\nLT0DCTEST00222\n10:00\nBD B\n12:00\nD12\n2 Trạm\n"
+        val cards = DcLogic.parseCards(mixed, "2026-11-30")
+        assertEquals(emptyList<String>(), DcLogic.autoPendingCodes(listOf("LT0DCTEST00099", "LT0DCTEST00222"), cards, "2026-11-30"))
+        assertEquals(listOf("LT0DCTEST00099"), DcLogic.autoPendingCodes(listOf("LT0DCTEST00099"), listOf(c), "2026-11-30"))
     }
 }

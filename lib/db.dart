@@ -213,6 +213,12 @@ class DB {
         final cur = Trip.from_(r.first);
         // Chuyến đã đổi khác lúc đề xuất thì bỏ qua (không đè).
         if (cur.date != c.oldDate || cur.note != c.oldNote || cur.from.join('\n') != c.oldFrom.join('\n') || cur.to.join('\n') != c.oldTo.join('\n')) continue;
+        // Không bao giờ tạo trùng mã: mã mới đã nằm ở chuyến khác thì bỏ qua.
+        final nc = tripCodeOf(c.newNote);
+        if (nc != null && nc != tripCodeOf(cur.note)) {
+          final others = await tx.rawQuery('SELECT note FROM trips WHERE id != ?', [c.tripId]);
+          if (others.any((o) => tripCodeOf('${o['note'] ?? ''}') == nc)) continue;
+        }
         await tx.update('trips', {'date': c.newDate, 'note': c.newNote, 'from_pts': c.newFrom.join('\n'), 'to_pts': c.newTo.join('\n')}, where: 'id=?', whereArgs: [c.tripId]);
         await tx.insert('trip_sync_log', {
           'batch': batch,
@@ -695,13 +701,26 @@ class DB {
   }
 
   static Future<List<Trip>> trips() async => (await db.query('trips', orderBy: 'date DESC, id DESC')).map(Trip.from_).toList();
-  static Future<void> saveTrip(Trip t) async {
+  /// Lưu chuyến. Chuyến MỚI trùng mã trip đã có trong sổ thì không thêm (trả về false) — chống nhân đôi.
+  static Future<bool> saveTrip(Trip t) async {
+    if (t.id == null && tripCodeOf(t.note) != null && await codeExists(t.note)) return false;
     final (gd, gn) = await ghep();
     t.price = await computePrice(t, await bands(), gd, gn);
     if (t.id == null) { await db.insert('trips', t.toMap()..remove('id')); } else { await db.update('trips', t.toMap(), where: 'id=?', whereArgs: [t.id]); }
     for (final pl in [...t.from, ...t.to].map((e) => e.trim()).where((e) => e.isNotEmpty)) {
       await db.rawInsert('INSERT INTO places(name, uses) VALUES(?,1) ON CONFLICT(name) DO UPDATE SET uses=uses+1', [pl]);
     }
+    return true;
+  }
+
+  /// Nhóm chuyến trong sổ trùng mã trip (mọi tháng). Chỉ liệt kê, không tự xoá.
+  static Future<List<List<Trip>>> duplicateCodeGroups() async => tripsTrungMa(await trips());
+
+  /// Hoàn tác xoá: ghi lại đúng dòng cũ (cùng id, giá giữ nguyên).
+  static Future<void> restoreTrip(Trip t) async {
+    await db.insert('trips', t.toMap(), conflictAlgorithm: ConflictAlgorithm.abort);
+    final c = tripCodeOf(t.note);
+    if (c != null) await markCodesNotified([c]);
   }
   /// Xoá chuyến khỏi sổ. Nếu ghi chú có mã SPX và không còn chuyến nào khác giữ mã đó, gỡ mã khỏi bảng đã báo và bảng chờ (kể cả đã lưu/bỏ qua) để lần quét sau được thêm lại và báo. Trả về mã đã gỡ, hoặc null.
   static Future<String?> deleteTrip(int id) async {

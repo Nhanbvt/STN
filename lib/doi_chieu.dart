@@ -74,7 +74,8 @@ class SpxScan {
     final last = t.stops.isEmpty ? const SpxStop() : t.stops.last;
     return SpxScan(
       code: t.code.toUpperCase(),
-      cardDate: t.date,
+      // Ngày đoán (thẻ bị cắt mép) không lưu, để không ghi đè ngày thật đã quét trước đó.
+      cardDate: t.dateGuessed ? '' : t.date,
       depTime: t.depTime,
       arrTime: last.time,
       depPlace: t.depPlace,
@@ -140,17 +141,19 @@ class DoiChieuFixed {
 
 class DoiChieuResult {
   final String month; // yyyy-MM
-  final List<SpxScan> scanned; // thẻ có ngày tính trong tháng
-  final List<SpxScan> thieu; // SPX có, sổ chưa có mã
-  final List<DoiChieuPair> saiNgay; // sổ có mã nhưng khác ngày tính
-  final List<Trip> soChuaThay; // sổ có mã, chưa quét thấy trên SPX
-  final List<DoiChieuPair> khop;
+  final List<SpxScan> scanned; // thẻ thuộc tháng (theo ngày SPX, hoặc theo ngày sổ khi đã khớp mã)
+  final List<SpxScan> thieu; // SPX có, cả sổ không có mã này (cũng không có mã gần giống)
+  final List<DoiChieuPair> saiNgay; // khớp mã, khác ngày tính (cờ phụ)
+  final List<Trip> soChuaThay; // sổ có mã, không thẻ nào khớp, ngày nằm trong khoảng đã quét
+  final List<DoiChieuPair> khop; // khớp mã, đúng ngày
   final List<DoiChieuFixed> fixed; // đã sửa trong màn này, còn Hoàn tác được
   /// Sổ có mã nhưng ngày nằm ngoài khoảng đã quét: chưa cuộn tới, không tính là lệch.
   final List<Trip> chuaQuetToi;
-  /// Thẻ thiếu trong sổ có thể là chuyến sổ chưa ghi mã (cùng ngày, cùng nơi): mã thẻ → chuyến.
+  /// Thẻ thiếu trong sổ có thể là chuyến sổ chưa ghi mã (cùng ngày, cùng tuyến): mã thẻ → chuyến. Chỉ gợi ý.
   final Map<String, Trip> goiYKhongMa;
-  const DoiChieuResult({required this.month, required this.scanned, required this.thieu, required this.saiNgay, required this.soChuaThay, required this.khop, this.fixed = const [], this.chuaQuetToi = const [], this.goiYKhongMa = const {}});
+  /// Mã trong sổ có thể gõ sai: thẻ SPX (đúng) ↔ chuyến sổ có mã gần giống (lệch 1 ký tự). Chỉ gợi ý.
+  final List<DoiChieuPair> goSai;
+  const DoiChieuResult({required this.month, required this.scanned, required this.thieu, required this.saiNgay, required this.soChuaThay, required this.khop, this.fixed = const [], this.chuaQuetToi = const [], this.goiYKhongMa = const {}, this.goSai = const []});
 
   /// Chuyến chưa quét tới nằm trước ngày quét sớm nhất (tab Đã giao hàng mới nhất ở trên, cuộn xuống là cũ hơn).
   List<Trip> get chuaQuetToiTruoc => [for (final t in chuaQuetToi) if (fromDate != null && normYmd(t.date).compareTo(fromDate!) < 0) t];
@@ -161,76 +164,178 @@ class DoiChieuResult {
     return d.isEmpty ? null : d.first;
   }
 
-  int get canXem => thieu.length + saiNgay.length;
-  String? get fromDate => scanned.isEmpty ? null : (scanned.map((e) => e.effectiveDate).toList()..sort()).first;
-  String? get toDate => scanned.isEmpty ? null : (scanned.map((e) => e.effectiveDate).toList()..sort()).last;
+  /// Số thẻ khớp mã với sổ (đúng ngày + lệch ngày).
+  int get khopMa => khop.length + saiNgay.length;
+  /// Cần xem về mã (ưu tiên): thiếu trong sổ + mã có thể gõ sai.
+  int get canXemMa => thieu.length + goSai.length;
+  int get canXem => canXemMa + saiNgay.length;
+  List<String> get _dates => [for (final s in scanned) if (s.effectiveDate.startsWith(month)) s.effectiveDate]..sort();
+  String? get fromDate => _dates.isEmpty ? null : _dates.first;
+  String? get toDate => _dates.isEmpty ? null : _dates.last;
 }
 
-/// Chia nhóm cho [month] (yyyy-MM). [soTrips] là toàn bộ sổ (chuyến ghi nhầm sang tháng khác vẫn tìm được).
+/// Nhóm chuyến sổ trùng mã trip (mọi tháng), cũ trước. Chỉ để liệt kê cho anh xem, không tự xoá.
+List<List<Trip>> tripsTrungMa(List<Trip> soTrips) {
+  final by = <String, List<Trip>>{};
+  for (final t in soTrips) {
+    final c = tripCodeOf(t.note);
+    if (c != null) by.putIfAbsent(normCode(c), () => []).add(t);
+  }
+  return [
+    for (final g in by.values)
+      if (g.length > 1) (List.of(g)..sort((a, b) => normYmd(a.date).compareTo(normYmd(b.date))))
+  ];
+}
+
+/// Chuẩn hoá mã để so: bỏ khoảng trắng, viết hoa.
+String normCode(String s) => s.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+
+String _confusable(String s) => s.replaceAll('O', '0').replaceAll('I', '1');
+
+/// Hai mã gần giống (sổ có thể gõ sai): nhầm O/0, I/1; hoặc lệch đúng 1 ký tự (thay, thừa, thiếu).
+bool codeNear(String a, String b) {
+  a = normCode(a);
+  b = normCode(b);
+  if (a == b) return false;
+  final x = _confusable(a), y = _confusable(b);
+  if (x == y) return true;
+  if (x.length == y.length) {
+    var d = 0;
+    for (var i = 0; i < x.length; i++) {
+      if (x[i] != y[i] && ++d > 1) return false;
+    }
+    return d == 1;
+  }
+  if ((x.length - y.length).abs() != 1) return false;
+  final s = x.length < y.length ? x : y, l = x.length < y.length ? y : x;
+  for (var i = 0; i < l.length; i++) {
+    if (l.substring(0, i) + l.substring(i + 1) == s) return true;
+  }
+  return false;
+}
+
+int? _dayGap(String a, String b) {
+  final x = DateTime.tryParse(normYmd(a)), y = DateTime.tryParse(normYmd(b));
+  if (x == null || y == null) return null;
+  return x.difference(y).inDays.abs();
+}
+
+/// Chia nhóm cho [month] (yyyy-MM). So theo MÃ TRIP trước, trên toàn bộ sổ (mọi tháng); ngày chỉ là cờ phụ.
+/// SPX là chuẩn: sổ có thể ghi sai ngày hay gõ sai mã.
 DoiChieuResult doiChieu(String month, List<SpxScan> scans, List<Trip> soTrips, {List<DateFix> fixes = const []}) {
   final byCode = <String, List<Trip>>{};
   for (final t in soTrips) {
     final c = tripCodeOf(t.note);
     if (c == null) continue;
-    byCode.putIfAbsent(c.toUpperCase(), () => []).add(t);
+    byCode.putIfAbsent(normCode(c), () => []).add(t);
   }
-  final scanBy = {for (final s in scans) s.code.toUpperCase(): s};
-  final inMonth = scans.where((s) => s.effectiveDate.startsWith(month)).toList()
-    ..sort((a, b) => a.effectiveDate == b.effectiveDate ? a.code.compareTo(b.code) : a.effectiveDate.compareTo(b.effectiveDate));
+  // Mỗi mã một thẻ (ưu tiên thẻ đã có ngày hoàn thành).
+  final scanBy = <String, SpxScan>{};
+  for (final s in scans) {
+    final k = normCode(s.code);
+    if (k.isEmpty) continue;
+    final o = scanBy[k];
+    if (o == null || (!o.confirmed && s.confirmed) || (o.cardDate.isEmpty && s.cardDate.isNotEmpty && o.confirmed == s.confirmed)) scanBy[k] = s;
+  }
 
-  final thieu = <SpxScan>[];
-  final sai = <DoiChieuPair>[];
-  final khop = <DoiChieuPair>[];
-  final seenSai = <int?>{};
-  for (final s in inMonth) {
-    final list = byCode[s.code] ?? const <Trip>[];
-    if (list.isEmpty) {
-      thieu.add(s);
-      continue;
+  Trip pick(List<Trip> list, String eff) {
+    for (final t in list) {
+      if (normYmd(t.date) == eff) return t;
     }
+    final inM = list.where((t) => normYmd(t.date).startsWith(month)).toList();
+    final pool = inM.isNotEmpty ? inM : list;
+    pool.sort((a, b) => (_dayGap(a.date, eff) ?? 9999).compareTo(_dayGap(b.date, eff) ?? 9999));
+    return pool.first;
+  }
+
+  final scanned = <SpxScan>[];
+  final khop = <DoiChieuPair>[];
+  final sai = <DoiChieuPair>[];
+  final unmatched = <SpxScan>[];
+  final matchedTrips = <Trip>{};
+  for (final e in scanBy.entries) {
+    final s = e.value;
     final eff = s.effectiveDate;
-    final same = list.where((t) => normYmd(t.date) == eff);
-    if (same.isNotEmpty) {
-      khop.add(DoiChieuPair(s, same.first));
-    } else {
-      sai.add(DoiChieuPair(s, list.first));
-      seenSai.add(list.first.id ?? list.first.hashCode);
+    final list = byCode[e.key];
+    if (list != null && list.isNotEmpty) {
+      final t = pick(List.of(list), eff);
+      matchedTrips.addAll(list);
+      final inMonth = eff.startsWith(month) || normYmd(t.date).startsWith(month);
+      if (!inMonth) continue;
+      scanned.add(s);
+      if (eff.isEmpty || normYmd(t.date) == eff) {
+        khop.add(DoiChieuPair(s, t));
+      } else {
+        sai.add(DoiChieuPair(s, t));
+      }
+    } else if (eff.startsWith(month)) {
+      scanned.add(s);
+      unmatched.add(s);
     }
   }
-  // Sổ ghi trong tháng này nhưng SPX tính sang tháng khác: cũng là sai ngày.
-  // "Sổ có, SPX chưa thấy" chỉ tính trong khoảng ngày đã quét; ngoài khoảng là chưa cuộn tới.
-  final eff = [for (final s in inMonth) s.effectiveDate]..sort();
+
+  // Mã gần giống: chỉ ghép thẻ chưa khớp với chuyến sổ có mã chưa thẻ nào khớp, ngày cách ≤ 3 hôm, duy nhất hai chiều.
+  final freeCoded = [
+    for (final l in byCode.entries)
+      if (!scanBy.containsKey(l.key)) ...l.value,
+  ];
+  final cand = <SpxScan, List<Trip>>{};
+  final rev = <Trip, int>{};
+  for (final s in unmatched) {
+    final c = [
+      for (final t in freeCoded)
+        if (codeNear(s.code, tripCodeOf(t.note)!) && ((_dayGap(t.date, s.effectiveDate) ?? 0) <= 3 || (_dayGap(t.date, s.cardDate) ?? 0) <= 3)) t
+    ];
+    cand[s] = c;
+    for (final t in c) {
+      rev[t] = (rev[t] ?? 0) + 1;
+    }
+  }
+  final goSai = <DoiChieuPair>[];
+  final goSaiTrips = <Trip>{};
+  final thieu = <SpxScan>[];
+  for (final s in unmatched) {
+    final c = cand[s]!;
+    if (c.length == 1 && rev[c.single] == 1) {
+      goSai.add(DoiChieuPair(s, c.single));
+      goSaiTrips.add(c.single);
+    } else {
+      thieu.add(s);
+    }
+  }
+
+  int byEff(SpxScan a, SpxScan b) => a.effectiveDate == b.effectiveDate ? a.code.compareTo(b.code) : a.effectiveDate.compareTo(b.effectiveDate);
+  scanned.sort(byEff);
+  thieu.sort(byEff);
+  khop.sort((a, b) => byEff(a.scan, b.scan));
+  sai.sort((a, b) => byEff(a.scan, b.scan));
+  goSai.sort((a, b) => byEff(a.scan, b.scan));
+
+  // "Sổ có, SPX chưa thấy": chỉ chuyến sổ trong tháng có mã mà không thẻ nào khớp, và nằm trong khoảng đã quét.
+  final eff = [for (final s in scanned) if (s.effectiveDate.startsWith(month)) s.effectiveDate]..sort();
   final from = eff.isEmpty ? null : eff.first, to = eff.isEmpty ? null : eff.last;
   final soChua = <Trip>[];
   final chuaToi = <Trip>[];
   for (final t in soTrips) {
     final d = normYmd(t.date);
     if (!d.startsWith(month)) continue;
-    final c = tripCodeOf(t.note)?.toUpperCase();
-    if (c == null) continue;
-    final s = scanBy[c];
-    if (s == null) {
-      if (from != null && d.compareTo(from) >= 0 && d.compareTo(to!) <= 0) {
-        soChua.add(t);
-      } else {
-        chuaToi.add(t);
-      }
-      continue;
-    }
-    if (!s.effectiveDate.startsWith(month) && !seenSai.contains(t.id ?? t.hashCode)) {
-      sai.add(DoiChieuPair(s, t));
-      seenSai.add(t.id ?? t.hashCode);
+    final c = tripCodeOf(t.note);
+    if (c == null || matchedTrips.contains(t) || goSaiTrips.contains(t)) continue;
+    if (from != null && d.compareTo(from) >= 0 && d.compareTo(to!) <= 0) {
+      soChua.add(t);
+    } else {
+      chuaToi.add(t);
     }
   }
   soChua.sort((a, b) => normYmd(a.date).compareTo(normYmd(b.date)));
+  chuaToi.sort((a, b) => normYmd(a.date).compareTo(normYmd(b.date)));
   final fixed = <DoiChieuFixed>[
     for (final f in fixes)
-      if (!f.undone && (f.newDate.startsWith(month) || f.oldDate.startsWith(month))) DoiChieuFixed(scanBy[f.code.toUpperCase()], f),
+      if (!f.undone && (f.newDate.startsWith(month) || f.oldDate.startsWith(month))) DoiChieuFixed(scanBy[normCode(f.code)], f),
   ];
-  chuaToi.sort((a, b) => normYmd(a.date).compareTo(normYmd(b.date)));
   return DoiChieuResult(
     month: month,
-    scanned: inMonth,
+    scanned: scanned,
     thieu: thieu,
     saiNgay: sai,
     soChuaThay: soChua,
@@ -238,6 +343,7 @@ DoiChieuResult doiChieu(String month, List<SpxScan> scans, List<Trip> soTrips, {
     fixed: fixed,
     chuaQuetToi: chuaToi,
     goiYKhongMa: matchUncoded(thieu, soTrips),
+    goSai: goSai,
   );
 }
 
@@ -256,9 +362,11 @@ Map<String, Trip> matchUncoded(List<SpxScan> thieu, List<Trip> soTrips) {
   final out = <String, Trip>{};
   for (final s in thieu) {
     var c = [for (final t in free) if (!used.contains(t) && (normYmd(t.date) == s.effectiveDate || normYmd(t.date) == s.cardDate)) t];
-    if (c.length > 1) {
-      final byPlace = [for (final t in c) if (_placeLike(t.fromText, s.depPlace) && _placeLike(t.toText.split(' + ').first, s.arrPlace)) t];
-      c = byPlace;
+    // Cùng tuyến: thẻ có nơi đi/đến thì chuyến sổ phải giống tên (sổ có thể ghi tắt).
+    if (s.depPlace.isNotEmpty && s.arrPlace.isNotEmpty) {
+      c = [for (final t in c) if (_placeLike(t.fromText, s.depPlace) && t.to.any((x) => _placeLike(x, s.arrPlace))) t];
+    } else if (s.depPlace.isNotEmpty) {
+      c = [for (final t in c) if (_placeLike(t.fromText, s.depPlace)) t];
     }
     if (c.length == 1) {
       out[s.code] = c.single;
@@ -266,6 +374,16 @@ Map<String, Trip> matchUncoded(List<SpxScan> thieu, List<Trip> soTrips) {
     }
   }
   return out;
+}
+
+/// Sửa mã gõ sai trong sổ thành mã SPX (chỉ đổi mã trong ghi chú; ngày, nơi, giá giữ nguyên).
+TripSync? proposeCodeFix(SpxScan s, Trip t) {
+  if (t.id == null) return null;
+  final m = tripCodeRe.firstMatch(t.note);
+  if (m == null) return null;
+  final newNote = t.note.replaceRange(m.start, m.end, s.code.toUpperCase());
+  if (newNote == t.note) return null;
+  return TripSync(tripId: t.id!, code: s.code.toUpperCase(), oldDate: t.date, newDate: normYmd(t.date), oldNote: t.note, newNote: newNote, oldFrom: t.from, newFrom: t.from, oldTo: t.to, newTo: t.to);
 }
 
 /// Đề xuất đồng bộ một chuyến sổ theo thẻ SPX. Không bao giờ đổi giá.
@@ -301,29 +419,31 @@ String _dmY(String ymd) {
   return p.length == 3 ? '${p[2]}/${p[1]}' : ymd;
 }
 
-/// Tạo đề xuất đồng bộ: ngày hoàn thành, mã + giờ đi/đến (ghi chú), nơi đi/nơi đến.
+/// Tạo đề xuất đồng bộ. Mặc định (Bước 2) CHỈ ngày hoàn thành, và điền mã cho chuyến sổ chưa có mã.
+/// [full] = thêm giờ đi/đến (ghi chú) và nơi đi/nơi đến — tạm tắt trên màn ("tính sau").
 /// Tên trạm bị cắt ("…") hoặc thiếu trạm thì giữ nơi cũ. Giá giữ nguyên.
-TripSync? proposeSync(SpxScan s, Trip t) {
+TripSync? proposeSync(SpxScan s, Trip t, {bool full = false}) {
   if (t.id == null) return null;
   final stops = s.stops.length >= 2
       ? s.stops
       : [SpxStop(time: s.depTime, name: s.depPlace), if (s.arrPlace.isNotEmpty || s.arrTime.isNotEmpty) SpxStop(time: s.arrTime, name: s.arrPlace)];
   final oldCode = tripCodeOf(t.note);
-  var newNote = formatSpxNote(s.code, stops);
-  if (oldCode == null && t.note.trim().isNotEmpty) newNote = '$newNote · ${t.note.trim()}';
   if (oldCode != null && oldCode.toUpperCase() != s.code.toUpperCase()) return null;
+  var newNote = full ? formatSpxNote(s.code, stops) : (oldCode == null ? s.code.toUpperCase() : t.note);
+  if (oldCode == null && t.note.trim().isNotEmpty) newNote = '$newNote · ${t.note.trim()}';
   var newFrom = t.from, newTo = t.to;
   final named = stops.where((e) => e.name.trim().isNotEmpty).toList();
   final complete = named.length >= 2 && named.length == stops.length && !stops.any((e) => isTruncated(e.name));
-  if (complete) {
+  if (full && complete) {
     newFrom = [stops.first.name.trim()];
     newTo = [stops.last.name.trim(), for (var i = 1; i < stops.length - 1; i++) stops[i].name.trim()];
   }
+  final eff = s.effectiveDate;
   final x = TripSync(
     tripId: t.id!,
     code: s.code,
     oldDate: t.date,
-    newDate: s.effectiveDate,
+    newDate: eff.isEmpty ? normYmd(t.date) : eff,
     oldNote: t.note,
     newNote: newNote,
     oldFrom: t.from,
@@ -334,18 +454,13 @@ TripSync? proposeSync(SpxScan s, Trip t) {
   return x.hasChange ? x : null;
 }
 
-/// Đề xuất cho "Đồng bộ tất cả": chuyến sai ngày và chuyến sổ chưa mã đã ghép được.
+/// Đề xuất cho "Đồng bộ tất cả": chỉ chuyến đã KHỚP MÃ mà lệch ngày/giờ/nơi.
+/// Gợi ý (mã gõ sai, chuyến chưa mã) không gộp vào, anh tự bấm từng chuyến.
 List<TripSync> proposeAll(DoiChieuResult r) {
   final out = <TripSync>[];
   final seen = <int>{};
   for (final p in r.saiNgay) {
     final x = proposeSync(p.scan, p.trip);
-    if (x != null && seen.add(x.tripId)) out.add(x);
-  }
-  for (final s in r.thieu) {
-    final t = r.goiYKhongMa[s.code];
-    if (t == null) continue;
-    final x = proposeSync(s, t);
     if (x != null && seen.add(x.tripId)) out.add(x);
   }
   return out;

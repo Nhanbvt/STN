@@ -122,7 +122,7 @@ void main() {
     test('thiếu trong sổ / sai ngày / sổ có SPX chưa thấy / khớp', () {
       final r = doiChieu('2026-11', scans, trips);
       expect(r.scanned.map((e) => e.code), containsAll(['LT0DCTEST00012', 'LT0DCTEST00023', 'LT0DCTEST00034', 'LT0DCTEST00045']));
-      expect(r.scanned, hasLength(4));
+      expect(r.scanned, hasLength(5)); // 00056: SPX tính 01/12 nhưng sổ ghi 30/11 => vẫn hiện ở tháng 11
       expect(r.thieu.single.code, 'LT0DCTEST00045');
       expect(r.saiNgay.map((e) => e.scan.code), unorderedEquals(['LT0DCTEST00023', 'LT0DCTEST00056']));
       expect(r.soChuaThay.single.note, startsWith('LT0DCTEST00078'));
@@ -137,6 +137,97 @@ void main() {
       expect(r.scanned.single.code, 'LT0DCTEST00056');
       expect(r.saiNgay.single.trip.id, 4);
       expect(r.thieu, isEmpty);
+    });
+  });
+
+  group('so MÃ TRIP trước (SPX là chuẩn)', () {
+    test('mã có trong sổ ở tháng/ngày khác vẫn là khớp mã; chỉ mã vắng cả sổ mới là thiếu', () {
+      final r = doiChieu('2026-11', const [
+        SpxScan(code: 'lt0dctest00012 ', cardDate: '2026-11-03'), // sổ ghi nhầm sang 03/10
+        SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-05'),
+        SpxScan(code: 'LT0DCTEST00034', cardDate: '2026-11-06'),
+      ], [
+        so('LT0DCTEST00012', '2026-10-03', id: 1),
+        so('ghi chú LT0DCTEST00023 đi thay', '2026-11-5', id: 2),
+      ]);
+      expect(r.thieu.single.code, 'LT0DCTEST00034');
+      expect(r.khopMa, 2);
+      expect(r.khop.single.trip.id, 2);
+      expect(r.saiNgay.single.trip.id, 1);
+      expect(r.canXemMa, 1);
+    });
+
+    test('quét trùng / lộn thứ tự: mỗi mã một lần, khoảng đã quét theo ngày nhỏ nhất–lớn nhất', () {
+      final r = doiChieu('2026-11', const [
+        SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-20'),
+        SpxScan(code: 'LT0DCTEST00012', cardDate: '2026-11-05'),
+        SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-20', doneDate: '2026-11-20'),
+        SpxScan(code: 'LT0DCTEST00034', cardDate: ''), // thẻ bị cắt mép, chưa biết ngày
+      ], [
+        so('LT0DCTEST00012', '2026-11-05', id: 1),
+        so('LT0DCTEST00023', '2026-11-20', id: 2),
+        so('LT0DCTEST00034', '2026-11-12', id: 3),
+      ]);
+      expect(r.scanned, hasLength(3));
+      expect(r.khop, hasLength(3), reason: 'thẻ chưa biết ngày vẫn khớp theo mã, không báo sai ngày');
+      expect(r.saiNgay, isEmpty);
+      expect((r.fromDate, r.toDate), ('2026-11-05', '2026-11-20'));
+      expect(r.soChuaThay, isEmpty);
+    });
+
+    test('mã gần giống: O/0, I/1, lệch 1 ký tự; không nhận lệch 2 ký tự', () {
+      expect(codeNear('LT0DCTEST0Y42M', 'LT0DCTEST0Y42R'), isTrue);
+      expect(codeNear('LT0DCTESTOY42M', 'LT0DCTEST0Y42M'), isTrue);
+      expect(codeNear('LT0DCTESTIY42M', 'LT0DCTEST1Y42M'), isTrue);
+      expect(codeNear('LT0DCTEST0Y21LL', 'LT0DCTEST0Y21L'), isTrue); // gõ thừa 1 ký tự
+      expect(codeNear('LT0DCTEST0Y42M', 'LT0DCTEST0Y42M'), isFalse);
+      expect(codeNear('LT0DCTEST0Y42M', 'LT0DCTEST0Y4XR'), isFalse);
+    });
+
+    test('mã gần giống chỉ là gợi ý: hai chuyến thật cùng ngày lệch 1 ký tự đều quét thấy thì khớp cả hai', () {
+      final r = doiChieu('2026-11', const [
+        SpxScan(code: 'LT0DCTEST0001M', cardDate: '2026-11-09'),
+        SpxScan(code: 'LT0DCTEST0001R', cardDate: '2026-11-09'),
+      ], [
+        so('LT0DCTEST0001M', '2026-11-09', id: 1),
+        so('LT0DCTEST0001R', '2026-11-09', id: 2),
+      ]);
+      expect(r.khop, hasLength(2));
+      expect(r.goSai, isEmpty);
+    });
+
+    test('mã gõ sai: ghép đúng 1–1, ngày gần; đề xuất sửa chỉ đổi mã, giữ ngày và giá', () {
+      final r = doiChieu('2026-11', const [SpxScan(code: 'LT0DCTEST00056', cardDate: '2026-11-20')], [
+        so('LT0DCTESTO0056', '2026-11-21', id: 1),
+        so('LT0DCTEST00099', '2026-11-20', id: 2),
+      ]);
+      expect(r.goSai.single.trip.id, 1);
+      expect(r.thieu, isEmpty);
+      expect(r.soChuaThay.map((e) => e.id), [2]);
+      final x = proposeCodeFix(r.goSai.single.scan, r.goSai.single.trip)!;
+      expect(x.newNote, 'LT0DCTEST00056 · 10:00–12:00');
+      expect(x.dateChanged, isFalse);
+      expect(proposeAll(r), isEmpty, reason: 'không gộp gợi ý vào Đồng bộ tất cả');
+      // Ngày quá xa thì không gợi ý.
+      final far = doiChieu('2026-11', const [SpxScan(code: 'LT0DCTEST00056', cardDate: '2026-11-20')], [so('LT0DCTESTO0056', '2026-11-02', id: 1)]);
+      expect(far.goSai, isEmpty);
+      expect(far.thieu, hasLength(1));
+    });
+
+    test('chuyến sổ chưa mã: chỉ gợi ý khi cùng ngày VÀ cùng tuyến', () {
+      const s = SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-30', depPlace: 'BD B Mega SOC', arrPlace: 'HCM D12 Hub');
+      final other = Trip(id: 1, date: '2026-11-30', route: 'x', from: ['GV Hub'], to: ['BD A'], note: '', vehicle: vehicles[0]);
+      expect(matchUncoded([s], [other]), isEmpty);
+      final same = Trip(id: 2, date: '2026-11-30', route: 'x', from: ['BD B'], to: ['D12'], note: '', vehicle: vehicles[0]);
+      expect(matchUncoded([s], [other, same])['LT0DCTEST00023']!.id, 2);
+    });
+
+    test('thẻ bị cắt mép không có ngày: không đoán là hôm nay', () {
+      final cards = parseSpxScreen('Đã giao hàng (88)\nLT0DCTEST00099\n09:00\nGV Hub\n11:00\nBD A Mega SOC\n2 Trạm\n2026-11-03\nLT0DCTEST00012\n10:00\nBD B\n12:00\nD12\n2 Trạm\n', now: DateTime(2026, 11, 30));
+      expect(cards.first.dateGuessed, isTrue);
+      expect(SpxScan.fromParsed(cards.first).cardDate, '');
+      expect(cards.last.dateGuessed, isFalse);
+      expect(SpxScan.fromParsed(cards.last).cardDate, '2026-11-03');
     });
   });
 
@@ -178,7 +269,7 @@ void main() {
 
     test('đề xuất đổi ngày, giờ, nơi; không đụng giá', () {
       final t = Trip(id: 9, date: '2026-11-29', route: 'Nội Thành', from: ['BD B'], to: ['D12'], price: 176640, note: 'LT0DCTEST00023 · 10:00–12:00', vehicle: vehicles[0]);
-      final x = proposeSync(scan, t)!;
+      final x = proposeSync(scan, t, full: true)!;
       expect(x.newDate, '2026-11-30');
       expect(x.newNote, 'LT0DCTEST00023 · 16:00–18:20');
       expect(x.newFrom, ['BD B Mega SOC']);
@@ -192,9 +283,10 @@ void main() {
       ]);
       expect(r.thieu.single.code, 'LT0DCTEST00023');
       expect(r.goiYKhongMa['LT0DCTEST00023']!.id, 5);
-      final all = proposeAll(r);
-      expect(all.single.newNote, 'LT0DCTEST00023 · 16:00–18:20');
-      final withNote = proposeSync(scan, Trip(id: 6, date: '2026-11-30', route: 'x', from: ['A'], to: ['B'], note: 'đi thay', vehicle: vehicles[0]))!;
+      expect(proposeAll(r), isEmpty, reason: 'chuyến chưa mã chỉ là gợi ý, không gộp vào Đồng bộ tất cả');
+      expect(proposeSync(scan, r.goiYKhongMa['LT0DCTEST00023']!)!.newNote, 'LT0DCTEST00023', reason: 'mặc định chỉ điền mã + ngày');
+      expect(proposeSync(scan, r.goiYKhongMa['LT0DCTEST00023']!, full: true)!.newNote, 'LT0DCTEST00023 · 16:00–18:20');
+      final withNote = proposeSync(scan, Trip(id: 6, date: '2026-11-30', route: 'x', from: ['A'], to: ['B'], note: 'đi thay', vehicle: vehicles[0]), full: true)!;
       expect(withNote.newNote, 'LT0DCTEST00023 · 16:00–18:20 · đi thay');
     });
 
@@ -209,10 +301,19 @@ void main() {
     test('tên trạm bị cắt thì giữ nơi cũ; mã khác thì không đề xuất', () {
       const cut = SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-30', depTime: '10:00', arrTime: '12:00', stops: [SpxStop(time: '10:00', name: '51-HCM Go Vap/Pham …'), SpxStop(time: '12:00', name: 'HCM Mega SOC')]);
       final t = Trip(id: 1, date: '2026-11-29', route: 'x', from: ['GV'], to: ['Mega'], note: 'LT0DCTEST00023', vehicle: vehicles[0]);
-      final x = proposeSync(cut, t)!;
+      final x = proposeSync(cut, t, full: true)!;
       expect(x.newFrom, ['GV']);
       expect(x.newTo, ['Mega']);
       expect(proposeSync(cut, Trip(id: 2, date: '2026-11-29', route: 'x', from: ['A'], to: ['B'], note: 'LT0OTHER000001', vehicle: vehicles[0])), isNull);
+    });
+
+    test('Bước 2 mặc định chỉ đồng bộ ngày: không đổi giờ, nơi đi/đến; ngày đã đúng thì không đề xuất', () {
+      const s = SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-29', depTime: '16:00', arrTime: '18:20', doneDate: '2026-11-30', stops: [SpxStop(time: '16:00', name: 'BD B Mega SOC'), SpxStop(time: '18:20', name: 'HCM D12 Hub')]);
+      final t = Trip(id: 1, date: '2026-11-29', route: 'x', from: ['BD B'], to: ['D12'], price: 176640, note: 'LT0DCTEST00023 · 10:00–12:00', vehicle: vehicles[0]);
+      final x = proposeSync(s, t)!;
+      expect(x.diffLines(), ['Ngày: 29/11 → 30/11']);
+      expect((x.newNote, x.newFrom, x.newTo), (t.note, t.from, t.to));
+      expect(proposeSync(s, Trip(id: 2, date: '2026-11-30', route: 'x', from: ['A'], to: ['B'], note: 'LT0DCTEST00023 · 01:00–02:00', vehicle: vehicles[0])), isNull);
     });
   });
 
@@ -285,6 +386,17 @@ void main() {
       expect(await DB.undoDateFix(fix.id!), isFalse, reason: 'không hoàn tác hai lần');
     });
 
+    test('sửa mã theo SPX không bao giờ tạo trùng mã trong sổ', () async {
+      await ins(so('LT0DCTEST00056', '2026-11-20'));
+      await ins(so('LT0DCTESTO0056', '2026-11-20'));
+      final t = (await DB.trips()).firstWhere((e) => e.note.startsWith('LT0DCTESTO0056'));
+      final x = proposeCodeFix(const SpxScan(code: 'LT0DCTEST00056', cardDate: '2026-11-20'), t)!;
+      expect(await DB.applyTripSyncs([x]), isNull, reason: "mã SPX đã nằm ở chuyến khác => bỏ qua");
+      final all = await DB.trips();
+      expect(all.where((e) => e.note.startsWith('LT0DCTEST00056')), hasLength(1));
+      expect(tripsTrungMa(all), isEmpty);
+    });
+
     test('Hoàn tác không đè ngày anh đã đổi tay sau khi sửa', () async {
       await ins(so('LT0DCTEST00023', '2026-11-29'));
       final t = (await DB.trips()).single;
@@ -294,27 +406,31 @@ void main() {
       expect((await DB.trips()).single.date, '2026-11-27');
     });
 
-    test('Đồng bộ tất cả: đổi ngày/giờ/nơi, điền mã, giữ giá; Hoàn tác trả nguyên', () async {
+    test('Đồng bộ tất cả (Bước 2): CHỈ đổi ngày, điền mã; giờ/nơi đi/đến giữ nguyên; giữ giá; Hoàn tác trả nguyên', () async {
       await ins(Trip(date: '2026-11-29', route: 'Nội Thành', from: ['BD B'], to: ['D12'], price: 176640, note: 'LT0DCTEST00023 · 10:00–12:00', vehicle: vehicles[0], bandId: 3));
       await ins(Trip(date: '2026-11-30', route: 'Nội Thành', from: ['GV'], to: ['BD A'], price: 198400, note: '', vehicle: vehicles[0], bandId: 4));
       await DB.upsertSpxScan(const SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-29', depTime: '16:00', arrTime: '18:20', depPlace: 'BD B Mega SOC', arrPlace: 'HCM D12 Hub', stops: [SpxStop(time: '16:00', name: 'BD B Mega SOC'), SpxStop(time: '18:20', name: 'HCM D12 Hub')], doneDate: '2026-11-30', doneTime: '14:40'));
       await DB.upsertSpxScan(const SpxScan(code: 'LT0DCTEST00099', cardDate: '2026-11-30', depTime: '08:00', arrTime: '10:10', depPlace: 'GV Pham Van Chieu Hub', arrPlace: 'BD A Mega SOC', stops: [SpxStop(time: '08:00', name: 'GV Pham Van Chieu Hub'), SpxStop(time: '10:10', name: 'BD A Mega SOC')]));
       final before = await DB.trips();
       var r = doiChieu('2026-11', await DB.spxScans(), before);
-      final changes = proposeAll(r);
+      // Đồng bộ tất cả chỉ gồm chuyến khớp mã; chuyến chưa mã anh bấm riêng (gợi ý).
+      expect(proposeAll(r), hasLength(1));
+      final changes = [...proposeAll(r), proposeSync(r.thieu.single, r.goiYKhongMa['LT0DCTEST00099']!)!];
       expect(changes, hasLength(2));
       final batch = await DB.applyTripSyncs(changes);
       expect(batch, isNotNull);
       var after = await DB.trips();
       final a = after.firstWhere((t) => t.note.startsWith('LT0DCTEST00023'));
       expect(a.date, '2026-11-30');
-      expect(a.note, 'LT0DCTEST00023 · 16:00–18:20');
-      expect(a.from, ['BD B Mega SOC']);
+      expect(a.note, 'LT0DCTEST00023 · 10:00–12:00', reason: 'giờ tính sau');
+      expect(a.from, ['BD B'], reason: 'nơi đi/đến tính sau');
+      expect(a.to, ['D12']);
       expect(a.price, 176640);
       expect(a.bandId, 3);
       final b = after.firstWhere((t) => t.note.startsWith('LT0DCTEST00099'));
       expect(b.price, 198400);
-      expect(b.from, ['GV Pham Van Chieu Hub']);
+      expect(b.note, 'LT0DCTEST00099');
+      expect(b.from, ['GV']);
       r = doiChieu('2026-11', await DB.spxScans(), after);
       expect(r.khop, hasLength(2));
       expect(r.canXem, 0);
@@ -493,14 +609,27 @@ void main() {
       await t.pumpWidget(MaterialApp(home: DoiChieuPage(source: src, initialMonth: DateTime(2026, 11))));
       await t.pumpAndSettle();
       expect(find.text('Đã quét 3 chuyến tháng 11, từ 01/11 đến 30/11'), findsOneWidget);
-      expect(find.text('1 chuyến khớp với sổ'), findsOneWidget);
-      expect(find.text('2 cần xem'), findsOneWidget);
-      for (final g in ['Thiếu trong sổ', 'Sai ngày', 'Sổ có, SPX chưa thấy', 'Khớp']) {
+      expect(find.byKey(const ValueKey('dc-khop-ma')), findsOneWidget);
+      expect(find.text('2/3 mã trip khớp sổ'), findsOneWidget);
+      expect(find.text('1 mã cần xem'), findsOneWidget);
+      expect(find.text('Bước sau: 1 chuyến khớp mã nhưng lệch ngày'), findsOneWidget);
+      for (final g in ['Thiếu trong sổ', 'Khớp mã, sai ngày', 'Sổ có, SPX chưa thấy', 'Khớp']) {
         expect(find.text(g), findsOneWidget);
       }
       expect(find.text('Quét lại'), findsOneWidget);
       expect(find.text('Thêm'), findsOneWidget);
-      expect(find.text('Đồng bộ theo app tài xế'), findsOneWidget);
+      expect(find.text('Đồng bộ theo app tài xế'), findsNothing, reason: 'Bước 2 chỉ đồng bộ ngày');
+      expect(find.text('Đồng bộ ngày tất cả theo app tài xế (1)'), findsOneWidget);
+      for (final n in [1, 2, 3]) {
+        expect(find.byKey(ValueKey('dc-step-$n')), findsOneWidget);
+      }
+      expect(find.text('Bước 1 · So mã trip'), findsOneWidget);
+      expect(find.text('Bước 2 · Đồng bộ ngày'), findsOneWidget);
+      expect(find.text('Bước 3 · So tiền công ty'), findsOneWidget);
+      expect(find.text('Nên xong Bước 1 và 2 trước để so tiền cho chuẩn.'), findsOneWidget);
+      // thứ tự: Bước 1 trên Bước 2 trên Bước 3
+      final y1 = t.getTopLeft(find.byKey(const ValueKey('dc-step-1'))).dy, y2 = t.getTopLeft(find.byKey(const ValueKey('dc-step-2'))).dy, y3 = t.getTopLeft(find.byKey(const ValueKey('dc-step-3'))).dy;
+      expect(y1 < y2 && y2 < y3, isTrue);
       expect(find.byKey(const ValueKey('dc-sync-all')), findsOneWidget);
       expect(find.byKey(const ValueKey('dc-chua-quet-toi')), findsOneWidget);
 
@@ -510,7 +639,7 @@ void main() {
       await t.pumpAndSettle();
       expect(src.tt.firstWhere((e) => e.id == 1).date, '2026-11-30');
       expect(find.text('Đã sửa'), findsOneWidget);
-      expect(find.text('2 chuyến khớp với sổ'), findsOneWidget);
+      expect(find.text('2/3 mã trip khớp sổ'), findsOneWidget);
 
       await t.tap(find.text('Hoàn tác'));
       await t.pumpAndSettle();
@@ -519,7 +648,114 @@ void main() {
       expect(find.text('Sửa ngày'), findsOneWidget);
       await t.binding.setSurfaceSize(null);
     });
+
+    testWidgets('mã trong sổ gõ sai 1 ký tự: gợi ý, Sửa mã theo SPX (xác nhận) rồi Hoàn tác', (t) async {
+      final src = _FakeSourceSync([
+        const SpxScan(code: 'LT0DCTEST00056', cardDate: '2026-11-20', depPlace: 'BD B Mega SOC', arrPlace: 'HCM D12 Hub', seenAt: '2026-11-30T17:20:00'),
+      ], [
+        so('LT0DCTESTO0056', '2026-11-20', id: 1), // O thay cho 0
+      ]);
+      await t.binding.setSurfaceSize(const Size(420, 2400));
+      await t.pumpWidget(MaterialApp(home: DoiChieuPage(source: src, initialMonth: DateTime(2026, 11))));
+      await t.pumpAndSettle();
+      expect(find.text('Mã trong sổ có thể gõ sai'), findsOneWidget);
+      expect(find.text('Sổ có, SPX chưa thấy'), findsOneWidget); // nhóm có nhưng 0 chuyến
+      expect(src.tt.single.note, startsWith('LT0DCTESTO0056'), reason: 'không tự sửa');
+      await t.tap(find.byKey(const ValueKey('dc-fix-code-LT0DCTEST00056')));
+      await t.pumpAndSettle();
+      expect(find.text('Sửa mã trong sổ theo SPX?'), findsOneWidget);
+      await t.tap(find.text('ĐỒNG BỘ'));
+      await t.pumpAndSettle();
+      expect(src.tt.single.note, 'LT0DCTEST00056 · 10:00–12:00');
+      expect(src.tt.single.date, '2026-11-20');
+      expect(find.text('Mã trong sổ có thể gõ sai'), findsOneWidget); // tiêu đề nhóm vẫn có (0)
+      expect(find.text('1/1 mã trip khớp sổ'), findsOneWidget);
+      await t.tap(find.text('Hoàn tác').first);
+      await t.pumpAndSettle();
+      expect(src.tt.single.note, 'LT0DCTESTO0056 · 10:00–12:00');
+      await t.binding.setSurfaceSize(null);
+    });
+
+    testWidgets('Bước 3 sáng lên khi Bước 1–2 xong; bấm mở Check tiền công ty', (t) async {
+      var opened = 0;
+      final src = _FakeSourceSync([
+        const SpxScan(code: 'LT0DCTEST00012', cardDate: '2026-11-10', seenAt: '2026-11-30T17:20:00'),
+      ], [
+        so('LT0DCTEST00012', '2026-11-10', id: 1),
+      ]);
+      await t.binding.setSurfaceSize(const Size(420, 2400));
+      await t.pumpWidget(MaterialApp(home: DoiChieuPage(source: src, initialMonth: DateTime(2026, 11), onOpenCheckTien: () => opened++)));
+      await t.pumpAndSettle();
+      expect(find.text('Nên xong Bước 1 và 2 trước để so tiền cho chuẩn.'), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is FilledButton && w.key == const ValueKey('dc-check-tien')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('dc-check-tien')));
+      await t.pumpAndSettle();
+      expect(opened, 1);
+      await t.binding.setSurfaceSize(null);
+    });
+
+    testWidgets('chuyến trùng mã trong sổ: chỉ liệt kê, xoá phải xác nhận, có Hoàn tác', (t) async {
+      final src = _FakeSourceSync([
+        const SpxScan(code: 'LT0DCTEST00012', cardDate: '2026-11-10', seenAt: '2026-11-30T17:20:00'),
+      ], [
+        so('LT0DCTEST00012', '2026-11-10', id: 1),
+        so('LT0DCTEST00012', '2026-11-09', id: 2),
+      ]);
+      await t.binding.setSurfaceSize(const Size(420, 2400));
+      await t.pumpWidget(MaterialApp(home: DoiChieuPage(source: src, initialMonth: DateTime(2026, 11))));
+      await t.pumpAndSettle();
+      expect(find.text('Chuyến trùng mã trong sổ'), findsOneWidget);
+      expect(src.tt, hasLength(2));
+      await t.tap(find.byKey(const ValueKey('dc-dup-del-2')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('HUỶ'));
+      await t.pumpAndSettle();
+      expect(src.tt, hasLength(2));
+      await t.tap(find.byKey(const ValueKey('dc-dup-del-2')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('XOÁ'));
+      await t.pumpAndSettle();
+      expect(src.tt.map((e) => e.id), [1]);
+      expect(find.text('Chuyến trùng mã trong sổ'), findsNothing);
+      await t.tap(find.text('Hoàn tác'));
+      await t.pumpAndSettle();
+      expect(src.tt, hasLength(2));
+      await t.binding.setSurfaceSize(null);
+    });
   });
+}
+
+class _FakeSourceSync extends _FakeSource {
+  final List<TripSyncLog> logs = [];
+  _FakeSourceSync(super.s, super.tt);
+  @override
+  Future<List<TripSyncLog>> syncs() async => logs;
+  @override
+  Future<String?> applySync(List<TripSync> c) async {
+    for (final x in c) {
+      final t = tt.firstWhere((e) => e.id == x.tripId);
+      t.note = x.newNote;
+      t.date = x.newDate;
+      logs.add(TripSyncLog(id: logs.length + 1, tripId: x.tripId, batch: 'b${logs.length}', code: x.code, syncedAt: '', undone: false, change: x));
+    }
+    return 'b';
+  }
+
+  @override
+  Future<bool> undoSync(int id) async {
+    final i = logs.indexWhere((e) => e.id == id);
+    final l = logs[i];
+    final t = tt.firstWhere((e) => e.id == l.tripId);
+    t.note = l.change.oldNote;
+    t.date = l.change.oldDate;
+    logs[i] = TripSyncLog(id: l.id, tripId: l.tripId, batch: l.batch, code: l.code, syncedAt: '', undone: true, change: l.change);
+    return true;
+  }
+
+  @override
+  Future<void> deleteTrip(int id) async => tt.removeWhere((e) => e.id == id);
+  @override
+  Future<void> restoreTrip(Trip t) async => tt.add(t);
 }
 
 class _FakeSource extends DoiChieuSource {

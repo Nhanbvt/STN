@@ -135,7 +135,10 @@ void main() {
 
   test('xoá một chuyến không gỡ mã nếu sổ còn chuyến khác cùng mã', () async {
     await DB.saveTrip(Trip(date: '2026-11-30', route: 'Nội Thành', vehicle: vehicles[0], from: ['A'], to: ['B'], note: 'LT1SHARE000001 · 10:00–11:00'));
-    await DB.saveTrip(Trip(date: '2026-11-29', route: 'Nội Thành', vehicle: vehicles[0], from: ['C'], to: ['D'], note: 'LT1SHARE000001 · 12:00–13:00'));
+    // Thêm chuyến mới trùng mã bị chặn; sổ cũ (nhập trước đây) vẫn có thể có 2 chuyến cùng mã.
+    expect(await DB.saveTrip(Trip(date: '2026-11-29', route: 'Nội Thành', vehicle: vehicles[0], from: ['C'], to: ['D'], note: 'LT1SHARE000001 · 12:00–13:00')), isFalse);
+    await DB.db.insert('trips', (Trip(date: '2026-11-29', route: 'Nội Thành', vehicle: vehicles[0], from: ['C'], to: ['D'], note: 'LT1SHARE000001 · 12:00–13:00').toMap()..remove('id')));
+    expect((await DB.duplicateCodeGroups()).single, hasLength(2));
     await DB.markCodesNotified(['LT1SHARE000001']);
     final ts = await DB.trips();
     expect(ts, hasLength(2));

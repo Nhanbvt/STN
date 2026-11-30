@@ -188,7 +188,13 @@ Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
 }
 
 
-Future<int> ingestSpxText(String text, {String? lastCode}) async {
+/// Thẻ có ngày trước mốc này (hôm nay − 2 ngày) là chuyến đã giao cũ: không tự thêm vào Chuyến chờ.
+String autoPendingCutoff(DateTime now) {
+  final d = DateTime(now.year, now.month, now.day - 2);
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+Future<int> ingestSpxText(String text, {String? lastCode, DateTime Function()? clock}) async {
   if (text.trim().isEmpty) return 0;
   if (isMissionDetail(text)) {
     final d = parseSpxMissionDetail(text);
@@ -207,10 +213,20 @@ Future<int> ingestSpxText(String text, {String? lastCode}) async {
   }
   var added = 0;
   final codes = <String>[];
-  final seenAt = DateTime.now().toIso8601String();
-  for (final t in parseSpxScreen(text)) {
+  final now = clock?.call() ?? DateTime.now();
+  final seenAt = now.toIso8601String();
+  final cutoff = autoPendingCutoff(now);
+  final parsed = parseSpxScreen(text, now: now);
+  // Màn có thẻ cũ = tab Đã giao hàng: thẻ bị cắt mép (không thấy ngày) trên màn này cũng coi là cũ.
+  final screenOld = parsed.any((t) => !t.dateGuessed && t.date.compareTo(cutoff) < 0);
+  for (final t in parsed) {
     codes.add(t.code);
+    SpxScan? stored;
+    try { stored = await DB.spxScan(t.code); } catch (_) {}
     try { await DB.upsertSpxScan(SpxScan.fromParsed(t, seenAt: seenAt)); } catch (_) {}
+    // Thẻ cũ (tab Đã giao hàng) chỉ để Đối chiếu, không tự vào Chuyến chờ; thiếu thì anh bấm Thêm ở Đối chiếu.
+    if (!t.dateGuessed && t.date.compareTo(cutoff) < 0) continue;
+    if (t.dateGuessed && (screenOld || (stored != null && stored.cardDate.isNotEmpty && stored.cardDate.compareTo(cutoff) < 0))) continue;
     if (await DB.addPendingTrip(t)) added++;
   }
   if (codes.isNotEmpty) {

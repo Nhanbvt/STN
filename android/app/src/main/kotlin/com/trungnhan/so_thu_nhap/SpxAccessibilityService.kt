@@ -83,7 +83,7 @@ class SpxAccessibilityService : AccessibilityService() {
             lastAt = now
             store.enqueue(text, lastCode, pkg, label)
             if (isList) {
-                val fresh = store.unknownOf(codesIn(text))
+                val fresh = store.unknownOf(DcLogic.autoPendingCodes(codesIn(text), DcLogic.parseCards(text, today()), today()))
                 if (fresh.isNotEmpty()) {
                     store.addKnown(fresh)
                     try { notifyNew(fresh.size) } catch (_: Exception) {}
@@ -232,6 +232,7 @@ class SpxAccessibilityService : AccessibilityService() {
             .setContentTitle("Sổ Thu Nhập")
             .setContentText(text)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()

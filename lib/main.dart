@@ -125,7 +125,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   String q = '', name = '', driverId = '', vehicle = vehicles[0];
   int pendingCount = 0;
   bool spxEnabled = false;
-  int dcScanned = 0, dcNeed = 0;
+  int dcScanned = 0, dcNeed = 0, dupCodes = 0;
 
   bool get _showDoiChieu => Platform.isAndroid || widget.debugSpxEnabled == true;
   bool get _showSpxEntry => pendingCount > 0 || spxEnabled || widget.debugSpxEnabled == true || Platform.isAndroid;
@@ -175,7 +175,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     try {
       final r = doiChieu(DateFormat('yyyy-MM').format(month), await DB.spxScans(), all, fixes: await DB.dateFixes());
       dcScanned = r.scanned.length;
-      dcNeed = r.canXem;
+      dcNeed = r.canXemMa;
+      dupCodes = tripsTrungMa(all).length;
     } catch (_) {}
     spxEnabled = widget.debugSpxEnabled ?? await SpxCapture.instance.isEnabled();
     try { await SpxCapture.instance.syncKnownCodes(); } catch (_) {}
@@ -276,6 +277,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Đối chiếu SPX', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.black87)),
+                    if (dupCodes > 0)
+                      Text('⚠ $dupCodes mã trip bị trùng trong sổ, bấm để xem', key: const ValueKey('dup-warning'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFC62828))),
                     if (dcScanned > 0)
                       Text('$dcScanned chuyến đã quét${dcNeed > 0 ? ' · $dcNeed cần xem' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: dcNeed > 0 ? const Color(0xFFE65100) : const Color(0xFF2E7D32))),
                   ])),
@@ -444,7 +447,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   /// Đối chiếu SPX không cần mã kích hoạt (chỉ Check tiền công ty bị khoá).
   Future<void> _openDoiChieu() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => DoiChieuPage(vehicle: vehicle, initialMonth: month)));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => DoiChieuPage(vehicle: vehicle, initialMonth: month, onOpenCheckTien: _openCheckTien)));
     if (mounted) load();
   }
   Future<void> _openPendingIfLaunched() async {

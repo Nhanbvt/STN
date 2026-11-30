@@ -169,9 +169,10 @@ class SpxStore(ctx: Context) {
                 var changed = false
                 for (c in cards) {
                     val old = o.optJSONObject(c.code)
-                    if (old != null && old.optString("d") == c.cardDate && old.optString("a") == c.dep && old.optString("b") == c.arr) continue
+                    val d = if (c.cardDate.isEmpty() && old != null) old.optString("d") else c.cardDate
+                    if (old != null && old.optString("d") == d && old.optString("a") == c.dep && old.optString("b") == c.arr) continue
                     val j = JSONObject()
-                    j.put("d", c.cardDate); j.put("a", c.dep); j.put("b", c.arr)
+                    j.put("d", d); j.put("a", c.dep); j.put("b", c.arr)
                     o.put(c.code, j)
                     changed = true
                 }
