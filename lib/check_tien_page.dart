@@ -54,7 +54,6 @@ class _CheckTienPageState extends State<CheckTienPage> {
   bool get _isCurrentMonth => _ym(_month) == _ym(_currentMonth);
   /// Bảng lương chốt: không lọc theo tháng, app tự nhận tháng từ dữ liệu.
   bool get _isChot => reportKindOf(_linkCtl.text) == CheckTienReportKind.chot;
-  bool get _canFetch => _isCurrentMonth || _isChot;
   CompanyReport? _report;
   CheckTienMatch? _match;
   Payroll? _payroll;
@@ -169,12 +168,6 @@ class _CheckTienPageState extends State<CheckTienPage> {
       return;
     }
     await DB.set('check_tien_email', email);
-    if (!_canFetch) {
-      setState(() => _status = 'Trang công ty chỉ còn khoảng 30 ngày. Tháng này chỉ xem được bản đã lưu.');
-      await _loadSnapshotForMonth();
-      if (mounted) setState(() {});
-      return;
-    }
     setState(() { _busy = true; _status = 'Đang đọc bảng công ty…'; _showWeb = false; });
     final url = checkTienReportUrl(month: _month, email: email, reportBase: _linkCtl.text);
     try {
@@ -185,7 +178,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
         report = await _fetchViaWeb(url, email);
       }
       if (report.trips.isEmpty) {
-        setState(() { _busy = false; _status = 'Không có dữ liệu cho email này. Kiểm tra lại email hoặc tháng lương.'; _report = report; });
+        await _fallbackToSaved('Trang công ty không có chuyến nào cho email này ở tháng ${_month.month}/${_month.year}.');
         return;
       }
       var note = '';
@@ -204,12 +197,35 @@ class _CheckTienPageState extends State<CheckTienPage> {
           }
         }
       }
+      if (!(_isChot || report.dateOrder == 'mdy')) {
+        // Bảng tháng đang chạy giữ ~30 ngày: tháng nào cũng kiểm tra trực tiếp được, chỉ giữ dòng của tháng đang chọn.
+        final ym = _ym(_month);
+        final inMonth = report.trips.where((t) => t.date.startsWith(ym)).toList();
+        if (inMonth.isEmpty) {
+          await _fallbackToSaved('Trang công ty không còn chuyến tháng ${_month.month}/${_month.year}.');
+          return;
+        }
+        if (inMonth.length != report.trips.length) {
+          report = CompanyReport(trips: inMonth, totals: report.totals, footer: report.footer, rawText: report.rawText, dateOrder: report.dateOrder);
+          note = 'Chỉ so ${inMonth.length} chuyến của tháng ${_month.month}/${_month.year} trên trang công ty.';
+        }
+      }
       _report = report;
       await _recompute(report.trips, report.totals, persist: true);
       if (mounted) setState(() { _busy = false; _status = note; });
     } catch (e) {
       if (mounted) setState(() { _busy = false; _status = 'Không đọc được bảng công ty. Anh có thể mở trang để xem trực tiếp.'; });
     }
+  }
+
+  /// Trang công ty không còn dữ liệu tháng đang chọn → hiện bản đã lưu trên máy (nếu có) và nói rõ.
+  Future<void> _fallbackToSaved(String why) async {
+    await _loadSnapshotForMonth();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = _report != null ? '$why Đang hiện bản đã lưu trên máy.' : '$why Máy cũng chưa có bản lưu của tháng này.';
+    });
   }
 
   Future<CompanyReport> _fetchViaWeb(String url, String email) async {
@@ -385,15 +401,15 @@ class _CheckTienPageState extends State<CheckTienPage> {
             const SizedBox(height: 12),
             _monthBar(),
             const SizedBox(height: 8),
-            Text(_isChot ? 'Bảng lương chốt: app tự nhận tháng theo dữ liệu trong bảng và so trip theo mã. Tháng đã kiểm tra được lưu trên máy.' : 'Trang công ty chỉ giữ khoảng 30 ngày gần nhất. Tháng đã kiểm tra được lưu trên máy.', style: TextStyle(fontSize: 11.5, height: 1.35, color: Colors.grey.shade700)),
+            Text(_isChot ? 'Bảng lương chốt: app tự nhận tháng theo dữ liệu trong bảng và so trip theo mã. Tháng đã kiểm tra được lưu trên máy.' : 'Tháng nào cũng bấm Kiểm tra được khi trang công ty còn dữ liệu (khoảng 30 ngày gần nhất). Hết dữ liệu thì app hiện bản đã lưu trên máy.', style: TextStyle(fontSize: 11.5, height: 1.35, color: Colors.grey.shade700)),
             const SizedBox(height: 12),
             SizedBox(
               height: 44,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                 onPressed: _busy ? null : _check,
-                icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Icon(_canFetch ? Icons.fact_check : Icons.folder_open, color: Colors.white),
-                label: Text(_canFetch ? 'Kiểm tra' : 'Xem bản đã lưu', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.fact_check, color: Colors.white),
+                label: const Text('Kiểm tra', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
               ),
             ),
             if (_status.isNotEmpty) ...[
@@ -464,7 +480,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
             child: Column(children: [
               Text('Tháng ${_month.month}/${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: _kRed)),
               Text(
-                _isChot ? 'Bảng lương chốt · tự nhận tháng' : _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Bản đã lưu trên máy' : 'Không có bản lưu'),
+                _isChot ? 'Bảng lương chốt · tự nhận tháng' : _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Có bản lưu · kiểm tra lại được' : 'Chưa có bản lưu · kiểm tra trực tiếp'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               ),
@@ -483,7 +499,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
   }
 
   Future<void> _pickMonth() async {
-    final months = <String>{_ym(_currentMonth), ..._savedMonths};
+    final months = <String>{_ym(_currentMonth), _ym(DateTime(_currentMonth.year, _currentMonth.month - 1)), ..._savedMonths};
     final items = months.toList()..sort();
     final sel = await showModalBottomSheet<String>(
       context: context,
@@ -493,7 +509,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
           for (final ym in items.reversed)
             ListTile(
               title: Text('Tháng ${ym.substring(5)}/${ym.substring(0, 4)}'),
-              subtitle: Text(ym == _ym(_currentMonth) ? 'Tháng hiện tại' : 'Bản đã lưu'),
+              subtitle: Text(ym == _ym(_currentMonth) ? 'Tháng hiện tại' : (_savedMonths.contains(ym) ? 'Có bản lưu · kiểm tra lại được' : 'Kiểm tra trực tiếp')),
               selected: ym == _ym(_month),
               onTap: () => Navigator.pop(c, ym),
             ),

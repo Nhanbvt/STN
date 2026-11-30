@@ -90,10 +90,9 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Check tiền đọc được link bảng lương chốt mới của công ty, đọc đủ mọi chuyến (không còn sót dòng ở trang 2)
-            • Tự nhận tháng của bảng: bảng lương chốt tháng nào thì so tháng đó, có ghi rõ trên màn hình
-            • So trip theo mã như cũ; link cũ vẫn dùng bình thường
-            • Dán link có email người khác cũng được, app tự lọc theo email của anh
-            • Dữ liệu cũ giữ nguyên
+            • Check tiền: qua tháng mới vẫn kiểm tra trực tiếp được tháng trước khi trang công ty còn dữ liệu
+            • Chỉ so các chuyến đúng tháng đang chọn; trang hết dữ liệu tháng đó thì hiện bản đã lưu trên máy và ghi rõ
+            • Đọc được link bảng lương chốt mới, đủ mọi chuyến, tự nhận tháng của bảng
+            • Dữ liệu cũ và lịch sử các tháng đã lưu giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true
