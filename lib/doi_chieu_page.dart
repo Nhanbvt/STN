@@ -84,6 +84,9 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     _trips = await _src.trips();
     _fixes = await _src.fixes();
     _r = doiChieu(_ym(_month), _scans, _trips, fixes: _fixes);
+    if (widget.source == null) {
+      try { await SpxCapture.instance.syncDoiChieu(); } catch (_) {}
+    }
     if (mounted) setState(() => _loading = false);
   }
 

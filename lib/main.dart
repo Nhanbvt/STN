@@ -20,7 +20,6 @@ import 'spx_capture.dart';
 import 'spx_settings.dart';
 import 'spx_pending.dart';
 import 'check_tien_page.dart';
-import 'check_tien_prefs.dart';
 import 'doi_chieu.dart';
 import 'doi_chieu_page.dart';
 
@@ -151,6 +150,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     SpxCapture.instance.events.listen((e) {
       if (e == 'pending' && mounted) {
         _openPending();
+      } else if (e == 'doichieu' && mounted) {
+        _openDoiChieu();
       } else if (mounted) {
         load();
       }
@@ -178,6 +179,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     } catch (_) {}
     spxEnabled = widget.debugSpxEnabled ?? await SpxCapture.instance.isEnabled();
     try { await SpxCapture.instance.syncKnownCodes(); } catch (_) {}
+    try { await SpxCapture.instance.syncDoiChieu(); } catch (_) {}
     if (mounted) setState(() {});
   }
 
@@ -440,23 +442,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     )));
     if (mounted) load();
   }
-  /// Đối chiếu SPX dùng chung khoá kích hoạt với Check tiền công ty: chưa kích hoạt thì mở màn nhập mã trước.
+  /// Đối chiếu SPX không cần mã kích hoạt (chỉ Check tiền công ty bị khoá).
   Future<void> _openDoiChieu() async {
-    var unlocked = false;
-    try { unlocked = await (await defaultCheckTienLock()).isUnlocked(); } catch (_) {}
-    if (!unlocked) {
-      if (!mounted) return;
-      await _openCheckTien();
-      try { unlocked = await (await defaultCheckTienLock()).isUnlocked(); } catch (_) {}
-      if (!unlocked || !mounted) return;
-    }
-    if (!mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => DoiChieuPage(vehicle: vehicle, initialMonth: month)));
     if (mounted) load();
   }
   Future<void> _openPendingIfLaunched() async {
     final a = await SpxCapture.instance.consumeLaunchAction();
     if (a == 'pending' && mounted) await _openPending();
+    if (a == 'doichieu' && mounted) await _openDoiChieu();
   }
   void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 }

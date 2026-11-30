@@ -11,6 +11,7 @@ import 'package:so_thu_nhap/doi_chieu.dart';
 import 'package:so_thu_nhap/doi_chieu_page.dart';
 import 'package:so_thu_nhap/spx_capture.dart';
 import 'package:so_thu_nhap/spx_parser.dart';
+import 'package:so_thu_nhap/spx_pending.dart';
 
 /// Tab Đã giao hàng (giả lập): thẻ 1 chạy qua đêm 29→30/11, thẻ 2 trong ngày.
 const deliveredTab = '''
@@ -283,6 +284,63 @@ void main() {
     final mCheck = tester.getTopLeft(find.text('💰 Check tiền công ty')).dy;
     final mDc = tester.getTopLeft(find.text('🔀 Đối chiếu SPX')).dy;
     expect(mDc > mCheck, isTrue);
+  });
+
+  testWidgets('Đối chiếu SPX và Chuyến chờ mở được khi CHƯA kích hoạt (chỉ Check tiền bị khoá)', (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    late Directory dir;
+    await tester.runAsync(() async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      dir = Directory.systemTemp.createTempSync('stn_dc_nolock_');
+      await databaseFactory.setDatabasesPath(dir.path);
+      await DB.init();
+    });
+    await tester.pumpWidget(const MaterialApp(home: Home(debugSkipLoad: true, debugSpxEnabled: true, debugPendingCount: 1)));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('doi-chieu-entry')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    expect(find.byType(DoiChieuPage), findsOneWidget);
+    expect(find.textContaining('Mã kích hoạt'), findsNothing);
+    expect(find.textContaining('Mã máy'), findsNothing);
+    expect(find.text('Đối chiếu SPX'), findsWidgets);
+    await tester.pageBack();
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(DoiChieuPage), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('spx-pending-entry')));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(PendingTripsPage), findsOneWidget);
+    expect(find.textContaining('Mã kích hoạt'), findsNothing);
+    await tester.runAsync(() async {
+      await DB.db.close();
+      dir.deleteSync(recursive: true);
+    });
+  });
+
+  test('đồng bộ sang native cho thông báo Đối chiếu: mã → ngày sổ, mã → ngày giao', () {
+    final pl = doiChieuSyncPayload([
+      so('LT0DCTEST00023', '2026-11-29'),
+      so('lt0dctest00034', '2026-11-1'),
+      so('', '2026-11-21'),
+    ], [
+      const SpxScan(code: 'LT0DCTEST00023', cardDate: '2026-11-29', doneDate: '2026-11-30'),
+      const SpxScan(code: 'LT0DCTEST00034', cardDate: '2026-11-01'),
+    ]);
+    expect(pl['so'], {'LT0DCTEST00023': '2026-11-29', 'LT0DCTEST00034': '2026-11-01'});
+    expect(pl['done'], {'LT0DCTEST00023': '2026-11-30'});
   });
 
   group('màn Đối chiếu SPX', () {

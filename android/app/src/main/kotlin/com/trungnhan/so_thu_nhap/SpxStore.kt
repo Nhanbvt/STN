@@ -148,4 +148,60 @@ class SpxStore(ctx: Context) {
     companion object {
         private val knownLock = Any()
     }
+
+    // ---------------- Đối chiếu SPX (báo khi cuộn tab Đã giao hàng) ----------------
+    private val dcLock = Any()
+
+    private fun readObj(key: String): JSONObject = try { JSONObject(safeGetString(key, "{}")) } catch (_: Exception) { JSONObject() }
+
+    private fun strMap(key: String): Map<String, String> {
+        val o = readObj(key)
+        val m = HashMap<String, String>()
+        for (k in o.keys()) m[k] = o.optString(k)
+        return m
+    }
+
+    /** Ghi thẻ vừa thấy. Trả về true nếu có thẻ mới hoặc đổi dữ liệu. */
+    fun recordDcCards(cards: List<DcCard>): Boolean {
+        synchronized(dcLock) {
+            return try {
+                val o = readObj("dc_scans")
+                var changed = false
+                for (c in cards) {
+                    val old = o.optJSONObject(c.code)
+                    if (old != null && old.optString("d") == c.cardDate && old.optString("a") == c.dep && old.optString("b") == c.arr) continue
+                    val j = JSONObject()
+                    j.put("d", c.cardDate); j.put("a", c.dep); j.put("b", c.arr)
+                    o.put(c.code, j)
+                    changed = true
+                }
+                if (changed) p.edit().putString("dc_scans", o.toString()).apply()
+                changed
+            } catch (_: Exception) { false }
+        }
+    }
+
+    fun dcScans(): Map<String, DcCard> {
+        synchronized(dcLock) {
+            val o = readObj("dc_scans")
+            val m = HashMap<String, DcCard>()
+            for (k in o.keys()) {
+                val j = o.optJSONObject(k) ?: continue
+                m[k] = DcCard(k, j.optString("d"), j.optString("a"), j.optString("b"))
+            }
+            return m
+        }
+    }
+
+    fun dcSo(): Map<String, String> = synchronized(dcLock) { strMap("dc_so") }
+    fun dcDone(): Map<String, String> = synchronized(dcLock) { strMap("dc_done") }
+
+    /** Flutter gửi sang: mã → ngày trong sổ, mã → ngày "Đã giao hàng" đã biết. */
+    fun setDcSync(so: Map<String, String>, done: Map<String, String>) {
+        synchronized(dcLock) {
+            try {
+                p.edit().putString("dc_so", JSONObject(so as Map<*, *>).toString()).putString("dc_done", JSONObject(done as Map<*, *>).toString()).apply()
+            } catch (_: Exception) {}
+        }
+    }
 }

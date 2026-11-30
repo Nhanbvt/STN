@@ -50,10 +50,23 @@ object SpxPlugin {
                         store.removeKnown(codes)
                         result.success(null)
                     }
+                    "syncDoiChieu" -> {
+                        val args = call.arguments as? Map<*, *>
+                        fun toMap(x: Any?): Map<String, String> {
+                            val m = HashMap<String, String>()
+                            if (x is Map<*, *>) for ((k, v) in x) if (k != null && v != null) m[k.toString().uppercase()] = v.toString()
+                            return m
+                        }
+                        store.setDcSync(toMap(args?.get("so")), toMap(args?.get("done")))
+                        result.success(null)
+                    }
                     "consumeLaunchAction" -> {
                         val a = if (activity.intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false) == true) {
                             activity.intent.putExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false)
                             "pending"
+                        } else if (activity.intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_DOICHIEU, false) == true) {
+                            activity.intent.putExtra(SpxAccessibilityService.EXTRA_OPEN_DOICHIEU, false)
+                            "doichieu"
                         } else SpxBridge.launchAction
                         SpxBridge.launchAction = null
                         result.success(a)
@@ -74,6 +87,8 @@ object SpxPlugin {
     fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false) == true) {
             SpxBridge.openPending()
+        } else if (intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_DOICHIEU, false) == true) {
+            SpxBridge.openDoiChieu()
         }
     }
 

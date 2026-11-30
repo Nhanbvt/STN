@@ -124,6 +124,15 @@ class SpxCapture {
     } catch (_) {}
   }
 
+  /// Gửi sang native: mã → ngày trong sổ, mã → ngày "Đã giao hàng" đã biết,
+  /// để thông báo Đối chiếu khi đang cuộn tab Đã giao hàng tính đúng số cần xem.
+  Future<void> syncDoiChieu() async {
+    if (!isAndroid) return;
+    try {
+      await _ch.invokeMethod('syncDoiChieu', doiChieuSyncPayload(await DB.trips(), await DB.spxScans()));
+    } catch (_) {}
+  }
+
   /// Gỡ mã khỏi tập native ngay, để lần quét SPX tiếp theo báo lại. Dùng sau khi xoá chuyến khỏi sổ.
   Future<void> forgetKnownCodes(Iterable<String> codes) async {
     if (!isAndroid) return;
@@ -133,6 +142,19 @@ class SpxCapture {
       await _ch.invokeMethod('forgetKnownCodes', list);
     } catch (_) {}
   }
+}
+
+/// Dữ liệu đồng bộ cho thông báo Đối chiếu phía native.
+Map<String, Map<String, String>> doiChieuSyncPayload(List<Trip> trips, List<SpxScan> scans) {
+  final so = <String, String>{};
+  for (final t in trips) {
+    final c = tripCodeOf(t.note);
+    if (c != null) so[c.toUpperCase()] = normYmd(t.date);
+  }
+  return {
+    'so': so,
+    'done': {for (final s in scans) if (s.confirmed) s.code.toUpperCase(): s.doneDate!},
+  };
 }
 
 /// Xoá chuyến khỏi sổ rồi gỡ mã trên native ngay (no-op nếu không phải Android).

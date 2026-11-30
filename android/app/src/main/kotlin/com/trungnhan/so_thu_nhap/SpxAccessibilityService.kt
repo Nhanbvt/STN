@@ -88,6 +88,7 @@ class SpxAccessibilityService : AccessibilityService() {
                     store.addKnown(fresh)
                     try { notifyNew(fresh.size) } catch (_: Exception) {}
                 }
+                try { trackDoiChieu(text) } catch (_: Exception) {}
             }
             try { SpxBridge.emit("captures") } catch (_: Exception) {}
         } catch (_: Exception) {}
@@ -156,6 +157,59 @@ class SpxAccessibilityService : AccessibilityService() {
         return s.toList()
     }
 
+    private fun today(): String {
+        val c = java.util.Calendar.getInstance()
+        return "%04d-%02d-%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+
+    private var dcPending: Runnable? = null
+    private var dcLastText: String = ""
+
+    // Cuộn tab Đã giao hàng: ghi thẻ, gom 2,5 giây sau lần cuộn cuối rồi cập nhật MỘT thông báo (không kêu lại).
+    private fun trackDoiChieu(text: String) {
+        val t = today()
+        val cards = DcLogic.parseCards(text, t)
+        if (cards.isEmpty() || !DcLogic.looksDelivered(cards, t)) return
+        val changed = store.recordDcCards(cards)
+        val month = DcLogic.monthOf(cards, store.dcDone()) ?: return
+        if (!changed && dcPending == null) return
+        dcPending?.let { handler.removeCallbacks(it) }
+        dcPending = Runnable {
+            dcPending = null
+            try {
+                val s = DcLogic.summary(month, store.dcScans(), store.dcSo(), store.dcDone())
+                val msg = DcLogic.message(s)
+                if (s.scanned > 0 && msg != dcLastText) {
+                    dcLastText = msg
+                    notifyDoiChieu(msg)
+                    try { SpxBridge.emit("doichieu_scan") } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {}
+        }
+        handler.postDelayed(dcPending!!, 2500)
+    }
+
+    private fun notifyDoiChieu(text: String) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_DOICHIEU, true)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val pi = PendingIntent.getActivity(this, 2, intent, flags)
+        val n = NotificationCompat.Builder(this, CH)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Sổ Thu Nhập")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$text. Bấm để mở Đối chiếu SPX."))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        val mgr = getSystemService(NotificationManager::class.java) ?: return
+        try { mgr.notify(NOTIF_DOICHIEU, n) } catch (_: Exception) {}
+    }
+
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < 26) return
         val mgr = getSystemService(NotificationManager::class.java) ?: return
@@ -188,6 +242,8 @@ class SpxAccessibilityService : AccessibilityService() {
     companion object {
         const val CH = "spx_capture"
         const val EXTRA_OPEN_PENDING = "open_pending"
+        const val EXTRA_OPEN_DOICHIEU = "open_doichieu"
+        const val NOTIF_DOICHIEU = 43
         val CODE: Pattern = Pattern.compile("LT[0-9][0-9A-Z]{10,}", Pattern.CASE_INSENSITIVE)
         val STATIONS: Pattern = Pattern.compile("\\d+\\s*Trạm")
         val DELIVERED_TAB: Pattern = Pattern.compile("Đã giao hàng\\s*\\(\\d+\\)")

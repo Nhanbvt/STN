@@ -14,6 +14,11 @@ object SpxBridge {
         }
     }
 
+    fun openDoiChieu() {
+        launchAction = "doichieu"
+        emit("doichieu")
+    }
+
     fun openPending() {
         launchAction = "pending"
         emit("pending")
