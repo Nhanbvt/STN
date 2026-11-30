@@ -86,9 +86,8 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Chuyến chờ xác nhận: mở từ trang chủ/menu
-            • Chỉ báo khi có mã trip mới
-            • Hỗ trợ chuyến ghép 4–5 điểm
+            • Xoá chuyến trong sổ thì lần mở app Tài xế sau sẽ báo lại để cập nhật
+            • Sửa lỗi hiếm không báo chuyến mới
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true
