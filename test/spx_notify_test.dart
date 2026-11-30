@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:so_thu_nhap/db.dart';
@@ -28,6 +29,7 @@ void main() {
     await DB.init();
   });
   tearDown(() async {
+    SpxCapture.instance.debugIsAndroid = null;
     await DB.db.close();
     dir.deleteSync(recursive: true);
   });
@@ -99,6 +101,9 @@ void main() {
     expect(p.code, 'LT1QBM546NEW01');
     expect(p.status, 'pending');
     expect(await DB.codesToNotify(['LT1QBM546NEW01']), isEmpty);
+    expect(await ingestSpxText(listA), 0, reason: 'quét lại không thêm và không báo lần nữa');
+    expect(await DB.codesToNotify(['LT1QBM546NEW01']), isEmpty);
+    expect(await DB.pendingCount(), 1);
   });
 
   test('bỏ qua vẫn bị chặn; chỉ khi xoá khỏi sổ mới mở lại', () async {
@@ -138,5 +143,122 @@ void main() {
     expect(await DB.codeExists('LT1SHARE000001'), isTrue);
     expect(await DB.isCodeNotified('LT1SHARE000001'), isTrue);
     expect(await DB.codesToNotify(['LT1SHARE000001']), isEmpty);
+  });
+
+
+  test('sửa chuyến và ghi chú không gỡ mã, không mất chuyến', () async {
+    await DB.saveTrip(Trip(
+      date: '2026-11-29',
+      route: 'Nội Thành',
+      vehicle: vehicles[0],
+      from: ['A'],
+      to: ['B'],
+      note: 'LT1EDIT0000001 · 10:00–12:00',
+    ));
+    await DB.markCodesNotified(['LT1EDIT0000001']);
+    var t = (await DB.trips()).single;
+    final id = t.id;
+    t.date = '2026-11-30';
+    t.note = 'LT1EDIT0000001 · 10:00–13:00';
+    t.from = ['A2'];
+    t.to = ['B2'];
+    t.route = 'Nội Vùng';
+    await DB.saveTrip(t);
+    final u = (await DB.trips()).single;
+    expect(u.id, id);
+    expect(await DB.trips(), hasLength(1));
+    expect(u.date, '2026-11-30');
+    expect(u.note, 'LT1EDIT0000001 · 10:00–13:00');
+    expect(u.from, ['A2']);
+    expect(u.to, ['B2']);
+    expect(u.route, 'Nội Vùng');
+    expect(await DB.isCodeNotified('LT1EDIT0000001'), isTrue);
+    expect(await DB.codeExists('LT1EDIT0000001'), isTrue);
+    expect(await DB.codesToNotify(['LT1EDIT0000001']), isEmpty);
+
+    // Đổi mã trong ghi chú: chuyến vẫn còn, mã cũ không bị quên nhầm; mã mới nằm trong sổ nên không báo.
+    u.note = 'LT1EDIT0000002 · 10:00–13:00';
+    await DB.saveTrip(u);
+    final v = (await DB.trips()).single;
+    expect(v.id, id);
+    expect(v.note, 'LT1EDIT0000002 · 10:00–13:00');
+    expect(await DB.codeExists('LT1EDIT0000002'), isTrue);
+    expect(await DB.codeExists('LT1EDIT0000001'), isFalse);
+    expect(await DB.isCodeNotified('LT1EDIT0000001'), isTrue);
+    expect(await DB.codesToNotify(['LT1EDIT0000002']), isEmpty);
+  });
+
+  test('xoá chuyến không có mã SPX không đụng mã khác', () async {
+    await DB.saveTrip(Trip(date: '2026-11-30', route: 'Nội Thành', vehicle: vehicles[0], from: ['A'], to: ['B'], note: 'đi hàng thường'));
+    await DB.markCodesNotified(['LT1KEEP0000001']);
+    await DB.db.insert('pending_trips', {
+      'code': 'LT1KEEP0000001',
+      'date': '2026-11-30',
+      'dep_time': '',
+      'dep_place': 'X',
+      'arr_time': '',
+      'arr_place': 'Y',
+      'stations': '2 Trạm',
+      'stops': '[]',
+      'raw_text': '',
+      'captured_at': '',
+      'status': 'skipped',
+    });
+    final trip = (await DB.trips()).single;
+    expect(await DB.deleteTrip(trip.id!), isNull);
+    expect(await DB.trips(), isEmpty);
+    expect(await DB.isCodeNotified('LT1KEEP0000001'), isTrue);
+    expect(await DB.pendingByCode('LT1KEEP0000001'), isNotNull);
+    expect(await DB.codesToNotify(['LT1KEEP0000001']), isEmpty);
+  });
+
+  test('xoá khỏi sổ gọi forgetKnownCodes trên MethodChannel ngay', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final calls = <MethodCall>[];
+    const ch = MethodChannel('com.trungnhan.so_thu_nhap/spx');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+      SpxCapture.instance.debugIsAndroid = null;
+    });
+    SpxCapture.instance.debugIsAndroid = true;
+
+    await DB.saveTrip(Trip(date: '2026-11-30', route: 'Nội Thành', vehicle: vehicles[0], from: ['A'], to: ['B'], note: 'LT1QBM546NEW01 · 20:00–21:00'));
+    await DB.markCodesNotified(['LT1QBM546NEW01']);
+    await DB.db.insert('pending_trips', {
+      'code': 'LT1QBM546NEW01',
+      'date': '2026-11-30',
+      'dep_time': '20:00',
+      'dep_place': 'A',
+      'arr_time': '21:00',
+      'arr_place': 'B',
+      'stations': '2 Trạm',
+      'stops': '[]',
+      'raw_text': '',
+      'captured_at': '',
+      'status': 'saved',
+    });
+    final trip = (await DB.trips()).single;
+    expect(await deleteTripAndForget(trip.id!), 'LT1QBM546NEW01');
+    expect(await DB.pendingByCode('LT1QBM546NEW01'), isNull);
+    expect(await DB.isCodeNotified('LT1QBM546NEW01'), isFalse);
+    final forget = calls.where((c) => c.method == 'forgetKnownCodes').toList();
+    expect(forget, hasLength(1));
+    expect(forget.single.arguments, ['LT1QBM546NEW01']);
+  });
+
+  test('SpxCapture no-op khi không phải Android (iOS)', () async {
+    SpxCapture.instance.debugIsAndroid = false;
+    await SpxCapture.instance.start();
+    expect(await SpxCapture.instance.isEnabled(), isFalse);
+    expect(await SpxCapture.instance.takeQueue(), isEmpty);
+    expect(await SpxCapture.instance.detectedPackage(), isNull);
+    await SpxCapture.instance.syncKnownCodes(['LT1IOS00000001']);
+    await SpxCapture.instance.forgetKnownCodes(['LT1IOS00000001']);
+    await SpxCapture.instance.openAccessibilitySettings();
+    await SpxCapture.instance.openAppInfo();
   });
 }

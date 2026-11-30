@@ -12,7 +12,11 @@ class SpxCapture {
   SpxCapture();
   static SpxCapture instance = SpxCapture();
 
+  /// Chỉ dùng trong test để giả lập Android và kiểm tra MethodChannel.
+  bool? debugIsAndroid;
+
   bool get isAndroid {
+    if (debugIsAndroid != null) return debugIsAndroid!;
     try {
       return Platform.isAndroid;
     } catch (_) {
@@ -128,6 +132,15 @@ class SpxCapture {
       await _ch.invokeMethod('forgetKnownCodes', list);
     } catch (_) {}
   }
+}
+
+/// Xoá chuyến khỏi sổ rồi gỡ mã trên native ngay (no-op nếu không phải Android).
+Future<String?> deleteTripAndForget(int id) async {
+  final code = await DB.deleteTrip(id);
+  if (code != null) {
+    try { await SpxCapture.instance.forgetKnownCodes([code]); } catch (_) {}
+  }
+  return code;
 }
 
 /// Đọc hàng chờ, phân tích, ghi bảng chuyến chờ. Trả về số chuyến mới.

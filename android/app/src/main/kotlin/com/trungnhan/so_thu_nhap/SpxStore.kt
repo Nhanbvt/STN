@@ -33,52 +33,61 @@ class SpxStore(ctx: Context) {
         p.edit().putString("queue", arr.toString()).apply()
     }
 
+    // Service và Flutter mỗi bên một SpxStore nhưng chung file prefs.
+    // Khóa tiến trình + commit() để gỡ mã không bị addKnown (apply bất đồng bộ) ghi đè.
     fun knownCodes(): MutableSet<String> {
+        synchronized(knownLock) { return readKnownLocked() }
+    }
+
+    fun addKnown(codes: Collection<String>) {
+        synchronized(knownLock) {
+            val s = readKnownLocked()
+            var changed = false
+            for (c in codes) {
+                val u = c.trim().uppercase()
+                if (u.isNotEmpty() && s.add(u)) changed = true
+            }
+            if (changed) writeKnownLocked(s)
+        }
+    }
+
+    fun removeKnown(codes: Collection<String>) {
+        synchronized(knownLock) {
+            val s = readKnownLocked()
+            var changed = false
+            for (c in codes) {
+                val u = c.trim().uppercase()
+                if (u.isNotEmpty() && s.remove(u)) changed = true
+            }
+            if (changed) writeKnownLocked(s)
+        }
+    }
+
+    fun unknownOf(codes: Collection<String>): List<String> {
+        synchronized(knownLock) {
+            val known = readKnownLocked()
+            val out = ArrayList<String>()
+            val seen = HashSet<String>()
+            for (c in codes) {
+                val u = c.trim().uppercase()
+                if (u.isEmpty() || !seen.add(u) || u in known) continue
+                out.add(u)
+            }
+            return out
+        }
+    }
+
+    private fun readKnownLocked(): MutableSet<String> {
         val arr = JSONArray(p.getString("known_codes", "[]"))
         val s = HashSet<String>()
         for (i in 0 until arr.length()) s.add(arr.optString(i).uppercase())
         return s
     }
 
-    fun addKnown(codes: Collection<String>) {
-        val s = knownCodes()
-        var changed = false
-        for (c in codes) {
-            val u = c.trim().uppercase()
-            if (u.isNotEmpty() && s.add(u)) changed = true
-        }
-        if (changed) {
-            val arr = JSONArray()
-            for (c in s) arr.put(c)
-            p.edit().putString("known_codes", arr.toString()).apply()
-        }
-    }
-
-    fun removeKnown(codes: Collection<String>) {
-        val s = knownCodes()
-        var changed = false
-        for (c in codes) {
-            val u = c.trim().uppercase()
-            if (u.isNotEmpty() && s.remove(u)) changed = true
-        }
-        if (changed) {
-            val arr = JSONArray()
-            for (c in s) arr.put(c)
-            // commit() để service đọc được tập mới ngay, không đợi apply() bất đồng bộ.
-            p.edit().putString("known_codes", arr.toString()).commit()
-        }
-    }
-
-    fun unknownOf(codes: Collection<String>): List<String> {
-        val known = knownCodes()
-        val out = ArrayList<String>()
-        val seen = HashSet<String>()
-        for (c in codes) {
-            val u = c.trim().uppercase()
-            if (u.isEmpty() || !seen.add(u) || u in known) continue
-            out.add(u)
-        }
-        return out
+    private fun writeKnownLocked(s: Set<String>) {
+        val arr = JSONArray()
+        for (c in s) arr.put(c)
+        p.edit().putString("known_codes", arr.toString()).commit()
     }
 
     fun takeQueue(): List<Map<String, String>> {
@@ -95,5 +104,9 @@ class SpxStore(ctx: Context) {
             ))
         }
         return out
+    }
+
+    companion object {
+        private val knownLock = Any()
     }
 }
