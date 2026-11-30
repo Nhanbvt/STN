@@ -86,9 +86,8 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Thống kê: thêm 'Chuyến theo mức giá' (vd 78k × 10 chuyến…), chỉ hiện trong màn Thống kê
-            • Công ngày lễ chỉ cộng khi đã tới ngày
-            • Lịch vận hành: nhấn giữ một ngày để đặt/bỏ ngày lễ (có xác nhận, tránh chạm nhầm)
+            • Tự lấy chuyến từ app SPX Tài xế (Android): bật ở menu "Tự lấy chuyến từ SPX", chuyến vào danh sách chờ, anh em chọn loại + giá rồi Lưu
+            • Hỗ trợ chuyến ghép điểm
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true
