@@ -120,6 +120,10 @@ class _PendingCardState extends State<_PendingCard> {
 
   Future<void> _save() async {
     if (route.isEmpty || bandId == null) return;
+    if (widget.trip.isIncomplete) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Còn thiếu ${widget.trip.missingCount} điểm, mở chi tiết chuyến trong SPX để lấy đủ')));
+      return;
+    }
     if (stops.isEmpty || stops.first.name.trim().isEmpty || stops.last.name.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thiếu nơi lấy hoặc nơi đến')));
       return;
@@ -141,7 +145,7 @@ class _PendingCardState extends State<_PendingCard> {
       from: t.fromPoints,
       to: t.toPoints,
       bandId: bandId,
-      note: formatSpxNote(t.code, stops),
+      note: formatSpxNote(t.code, stops, stations: t.stations),
     ));
     if (widget.trip.id != null) await DB.markPendingSaved(widget.trip.id!);
     widget.onChanged();
@@ -157,8 +161,8 @@ class _PendingCardState extends State<_PendingCard> {
     if (route.isNotEmpty && !options.any((b) => b.id == bandId)) {
       bandId = null;
     }
-    final ready = route.isNotEmpty && bandId != null;
-    final ghep = (stops.length - 2).clamp(0, 99);
+    final ready = route.isNotEmpty && bandId != null && !widget.trip.isIncomplete;
+    final ghep = widget.trip.ghepCount;
     final band = options.where((b) => b.id == bandId).firstOrNull;
     return Card(
       elevation: 0.6,
@@ -194,9 +198,25 @@ class _PendingCardState extends State<_PendingCard> {
             ),
           ]),
           const SizedBox(height: 8),
-          Text(stops.map((s) => s.name).where((n) => n.trim().isNotEmpty).join(' → '), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.3)),
+          Text(
+            stops.map((s) => s.name).where((n) => n.trim().isNotEmpty).join(' → '),
+            softWrap: true,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.3),
+          ),
           const SizedBox(height: 4),
-          Text(stops.map((s) => s.time).where((t) => t.isNotEmpty).join('  ·  '), style: TextStyle(fontSize: 13, color: Colors.grey.shade700)),
+          Text(
+            stops.map((s) => s.time.isEmpty ? '—' : s.time).join('  ·  '),
+            softWrap: true,
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+          ),
+          if (widget.trip.isIncomplete) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Còn thiếu ${widget.trip.missingCount} điểm, mở chi tiết chuyến trong SPX để lấy đủ',
+              softWrap: true,
+              style: const TextStyle(fontSize: 13, color: kRed, height: 1.35, fontWeight: FontWeight.w600),
+            ),
+          ],
           const SizedBox(height: 10),
           const Text('Loại hành trình', style: TextStyle(fontSize: 12, color: Colors.black54)),
           const SizedBox(height: 6),

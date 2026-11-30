@@ -35,10 +35,13 @@ class SpxParsedTrip {
 
   String get depTime => stops.isEmpty ? '' : stops.first.time;
   String get depPlace => stops.isEmpty ? '' : stops.first.name;
-  String get arrTime => stops.length < 2 ? depTime : stops.last.time;
-  String get arrPlace => stops.length < 2 ? depPlace : stops.last.name;
-  List<SpxStop> get middle => stops.length <= 2 ? const [] : stops.sublist(1, stops.length - 1);
-  int get ghepCount => middle.length;
+  int get expectedStations => expectedStationCount(stations, namedStopCount(stops));
+  int get missingCount => missingStopCount(stops, stations);
+  bool get isIncomplete => missingCount > 0;
+  String get arrTime => isIncomplete || stops.length < 2 ? (isIncomplete ? '' : depTime) : stops.last.time;
+  String get arrPlace => isIncomplete || stops.length < 2 ? (isIncomplete ? '' : depPlace) : stops.last.name;
+  List<SpxStop> get middle => isIncomplete || stops.length <= 2 ? const [] : stops.sublist(1, stops.length - 1);
+  int get ghepCount => ghepStopCount(stops, stations);
   String get routeText => stops.map((s) => s.name).where((n) => n.trim().isNotEmpty).join(' → ');
 }
 
@@ -50,11 +53,55 @@ class SpxMissionDetail {
 
 String? tripCodeOf(String text) => tripCodeRe.firstMatch(text)?.group(0)?.toUpperCase();
 
-String formatSpxNote(String code, List<SpxStop> stops) {
-  final times = [for (final s in stops) s.time].where((t) => t.trim().isNotEmpty).toList();
-  if (times.isEmpty) return code;
-  if (times.length == 1) return '$code · ${times.first}';
-  return '$code · ${times.first}–${times.last}';
+String formatSpxNote(String code, List<SpxStop> stops, {String stations = ''}) {
+  if (stops.isEmpty) return code;
+  final dep = stops.first.time.trim();
+  if (stops.length == 1) return dep.isEmpty ? code : '$code · $dep';
+  final arr = isIncompleteStops(stops, stations) ? '' : stops.last.time.trim();
+  if (dep.isEmpty && arr.isEmpty) return code;
+  if (arr.isEmpty) return dep.isEmpty ? code : '$code · $dep–';
+  if (dep.isEmpty) return '$code · –$arr';
+  return '$code · $dep–$arr';
+}
+
+int namedStopCount(List<SpxStop> stops) => stops.where((s) => s.name.trim().isNotEmpty).length;
+
+int expectedStationCount(String stations, [int fallback = 0]) {
+  final n = int.tryParse(stationsRe.firstMatch(stations)?.group(1) ?? '');
+  return (n != null && n > 0) ? n : fallback;
+}
+
+int missingStopCount(List<SpxStop> stops, String stations) {
+  final named = namedStopCount(stops);
+  return (expectedStationCount(stations, named) - named).clamp(0, 99);
+}
+
+bool isIncompleteStops(List<SpxStop> stops, String stations) => missingStopCount(stops, stations) > 0;
+
+int ghepStopCount(List<SpxStop> stops, String stations) =>
+    (expectedStationCount(stations, namedStopCount(stops)) - 2).clamp(0, 99);
+
+/// Khớp từng điểm đang thấy với danh sách chi tiết theo tiền tố, không yêu cầu cùng số lượng.
+bool pendingMatchesDetail(List<SpxStop> stops, List<String> names) {
+  var j = 0;
+  var any = false;
+  for (final s in stops) {
+    final a = stripEllipsis(s.name).toLowerCase();
+    if (a.isEmpty) continue;
+    var found = false;
+    for (var i = j; i < names.length; i++) {
+      final b = stripEllipsis(names[i]).toLowerCase();
+      if (b.isEmpty) continue;
+      if (b.startsWith(a) || a.startsWith(b)) {
+        found = true;
+        any = true;
+        j = i + 1;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return any;
 }
 
 String stripEllipsis(String s) => s.trim().replaceAll(ellipsisRe, '').trimRight();
@@ -130,8 +177,8 @@ List<SpxParsedTrip> parseSpxScreen(String text, {DateTime? now}) {
     final after = text.substring(matches[i].end, afterEnd);
     final date = _dateBeforeCode(before) ?? _dateBeforeStations(after) ?? today;
     final stations = _stationsOf(after);
-    final stops = _stopsOf(after, expected: int.tryParse(stations));
-    if (stops.length < 2 || stops.first.name.isEmpty || stops.last.name.isEmpty) continue;
+    final stops = _stopsOf(after);
+    if (namedStopCount(stops) < 1) continue;
     out.add(SpxParsedTrip(code: code, date: date, stops: stops, stations: stations.isEmpty ? '${stops.length} Trạm' : '$stations Trạm', rawText: text));
   }
   return out;
@@ -167,7 +214,7 @@ String _stationsOf(String after) {
   return last ?? '';
 }
 
-List<SpxStop> _stopsOf(String after, {int? expected}) {
+List<SpxStop> _stopsOf(String after) {
   // Cắt trước "N Trạm" (và ngày của thẻ sau) để không lẫn thẻ kế.
   var body = after;
   final st = stationsRe.firstMatch(body);
@@ -215,16 +262,18 @@ List<SpxStop> _stopsOf(String after, {int? expected}) {
 
   if (times.isEmpty) return const [];
 
-  // Bố cục hàng: tất cả giờ rồi tất cả nơi (đúng màn Line Haul).
-  final n = expected != null && expected > 0 ? expected : (times.length <= placeLines.length ? times.length : (placeLines.isEmpty ? 0 : times.length));
-  if (n < 2) return const [];
-  final stops = <SpxStop>[];
-  for (var i = 0; i < n; i++) {
-    final t = i < times.length ? times[i] : '';
-    final p = i < placeLines.length ? placeLines[i] : '';
-    stops.add(SpxStop(time: t, name: p));
+  // Bố cục hàng: tất cả giờ rồi tất cả nơi. Không đệm ô trống theo "N Trạm".
+  if (times.isEmpty && placeLines.isEmpty) return const [];
+  final n = times.length > placeLines.length ? times.length : placeLines.length;
+  final stops = <SpxStop>[
+    for (var i = 0; i < n; i++)
+      SpxStop(time: i < times.length ? times[i] : '', name: i < placeLines.length ? placeLines[i] : ''),
+  ];
+  var end = stops.length;
+  while (end > 0 && stops[end - 1].name.trim().isEmpty) {
+    end--;
   }
-  return stops;
+  return stops.sublist(0, end);
 }
 
 bool _looksLikePlace(String s) {
@@ -306,22 +355,32 @@ SpxMissionDetail? parseSpxMissionDetail(String text) {
 }
 
 /// Nâng tên trạm bị cắt trên chuyến chờ bằng tên đầy đủ hơn từ màn chi tiết.
+/// Không yêu cầu cùng số lượng: kết quả lấy đủ danh sách chi tiết, giờ thiếu để trống.
 List<SpxStop> mergeStopsWithDetail(List<SpxStop> stops, List<String> detailNames) {
   if (detailNames.isEmpty) return stops;
+  if (stops.isEmpty) return [for (final n in detailNames) SpxStop(name: n)];
   if (stops.length == detailNames.length) {
     return [for (var i = 0; i < stops.length; i++) stops[i].copyWith(name: upgradePlaceName(stops[i].name, detailNames[i]))];
   }
-  // Khớp theo tiền tố khi số trạm lệch.
   final used = <int>{};
-  return [
-    for (final s in stops)
-      s.copyWith(name: () {
-        for (var i = 0; i < detailNames.length; i++) {
-          if (used.contains(i)) continue;
-          final up = upgradePlaceName(s.name, detailNames[i]);
-          if (up != s.name) { used.add(i); return up; }
-        }
-        return s.name;
-      }()),
-  ];
+  int? matchIndex(String name) {
+    final a = stripEllipsis(name).toLowerCase();
+    if (a.isEmpty) return null;
+    for (var i = 0; i < detailNames.length; i++) {
+      if (used.contains(i)) continue;
+      final b = stripEllipsis(detailNames[i]).toLowerCase();
+      if (b.isEmpty) continue;
+      if (b.startsWith(a) || a.startsWith(b)) return i;
+    }
+    return null;
+  }
+
+  final out = [for (final n in detailNames) SpxStop(time: '', name: n)];
+  for (final s in stops) {
+    final i = matchIndex(s.name);
+    if (i == null) continue;
+    used.add(i);
+    out[i] = SpxStop(time: s.time, name: upgradePlaceName(s.name, detailNames[i]));
+  }
+  return out;
 }

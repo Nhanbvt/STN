@@ -79,6 +79,7 @@ class SpxAccessibilityService : AccessibilityService() {
         SpxBridge.emit("captures")
     }
 
+    // Thu thập cả nút nằm ngoài màn (danh sách ngang). Không lọc isVisibleToUser.
     private fun flatten(node: AccessibilityNodeInfo?): String {
         if (node == null) return ""
         val sb = StringBuilder()

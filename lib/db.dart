@@ -474,11 +474,27 @@ class DB {
     return r.isEmpty ? null : pendingFrom(r.first);
   }
 
-  /// true nếu đã thêm mới; false nếu trùng mã (trong sổ hoặc bảng chờ).
+  /// true nếu đã thêm mới hoặc bổ sung điểm cho chuyến chờ còn thiếu; false nếu trùng mã.
   static Future<bool> addPendingTrip(SpxParsedTrip t) async {
-    if (t.code.isEmpty || t.stops.length < 2) return false;
+    if (t.code.isEmpty || namedStopCount(t.stops) < 1) return false;
     if (await codeExists(t.code)) return false;
-    if (await pendingByCode(t.code) != null) return false;
+    final existing = await pendingByCode(t.code);
+    if (existing != null) {
+      if (existing.status != 'pending' || !existing.isIncomplete) return false;
+      final oldN = namedStopCount(existing.effectiveStops);
+      final newN = namedStopCount(t.stops);
+      if (newN <= oldN) return false;
+      if (!pendingMatchesDetail(existing.effectiveStops, [for (final s in t.stops) s.name]) &&
+          !pendingMatchesDetail(t.stops, [for (final s in existing.effectiveStops) s.name])) {
+        return false;
+      }
+      final longer = newN >= oldN ? t.stops : existing.effectiveStops;
+      await updatePending(existing.copyWith(
+        stops: longer,
+        stations: t.stations.isEmpty ? existing.stations : t.stations,
+      ));
+      return true;
+    }
     final stops = t.stops;
     await db.insert('pending_trips', {
       'code': t.code,
@@ -518,15 +534,7 @@ class DB {
     if (row == null) {
       final all = await pendingTrips();
       for (final p in all) {
-        if (p.stops.length != detail.names.length) continue;
-        var ok = true;
-        for (var i = 0; i < p.stops.length; i++) {
-          final a = stripEllipsis(p.stops[i].name).toLowerCase();
-          final b = stripEllipsis(detail.names[i]).toLowerCase();
-          if (a.isEmpty || b.isEmpty) continue;
-          if (!b.startsWith(a) && !a.startsWith(b)) { ok = false; break; }
-        }
-        if (ok) { row = p; break; }
+        if (pendingMatchesDetail(p.effectiveStops, detail.names)) { row = p; break; }
       }
     }
     if (row == null || row.id == null) return null;
@@ -564,7 +572,10 @@ class PendingTrip {
     ];
   }
 
-  int get ghepCount => (effectiveStops.length - 2).clamp(0, 99);
+  int get expectedStations => expectedStationCount(stations, namedStopCount(effectiveStops));
+  int get missingCount => missingStopCount(effectiveStops, stations);
+  bool get isIncomplete => missingCount > 0;
+  int get ghepCount => ghepStopCount(effectiveStops, stations);
   String get routeText => effectiveStops.map((s) => s.name).where((n) => n.trim().isNotEmpty).join(' → ');
 
   PendingTrip copyWith({
@@ -582,15 +593,17 @@ class PendingTrip {
     String? status,
   }) {
     final s = stops ?? this.stops;
+    final st = stations ?? this.stations;
+    final incomplete = isIncompleteStops(s, st);
     return PendingTrip(
       id: id ?? this.id,
       code: code ?? this.code,
       date: date ?? this.date,
       depTime: depTime ?? (s.isNotEmpty ? s.first.time : this.depTime),
       depPlace: depPlace ?? (s.isNotEmpty ? s.first.name : this.depPlace),
-      arrTime: arrTime ?? (s.length > 1 ? s.last.time : this.arrTime),
-      arrPlace: arrPlace ?? (s.length > 1 ? s.last.name : this.arrPlace),
-      stations: stations ?? this.stations,
+      arrTime: arrTime ?? (incomplete ? '' : (s.length > 1 ? s.last.time : this.arrTime)),
+      arrPlace: arrPlace ?? (incomplete ? '' : (s.length > 1 ? s.last.name : this.arrPlace)),
+      stations: st,
       stops: s,
       rawText: rawText ?? this.rawText,
       capturedAt: capturedAt ?? this.capturedAt,
@@ -604,8 +617,8 @@ class PendingTrip {
         'date': date,
         'dep_time': effectiveStops.isEmpty ? depTime : effectiveStops.first.time,
         'dep_place': effectiveStops.isEmpty ? depPlace : effectiveStops.first.name,
-        'arr_time': effectiveStops.length < 2 ? arrTime : effectiveStops.last.time,
-        'arr_place': effectiveStops.length < 2 ? arrPlace : effectiveStops.last.name,
+        'arr_time': isIncomplete ? '' : (effectiveStops.length < 2 ? arrTime : effectiveStops.last.time),
+        'arr_place': isIncomplete ? '' : (effectiveStops.length < 2 ? arrPlace : effectiveStops.last.name),
         'stations': stations,
         'stops': encodeStops(effectiveStops),
         'raw_text': rawText,
@@ -616,6 +629,7 @@ class PendingTrip {
   /// Nơi đi chính + các điểm ghép vào nơi đến (điểm chính = trạm cuối).
   List<String> get fromPoints => effectiveStops.isEmpty ? [depPlace] : [effectiveStops.first.name];
   List<String> get toPoints {
+    if (isIncomplete) return arrPlace.isEmpty ? const [] : [arrPlace];
     final s = effectiveStops;
     if (s.length <= 1) return [arrPlace];
     final last = s.last.name;
