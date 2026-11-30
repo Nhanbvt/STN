@@ -90,10 +90,10 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Đối chiếu có bảng thống kê: app Tài xế quét được bao nhiêu chuyến, STN đã lưu bao nhiêu, khớp mã, lệch hai bên
-            • Thông báo "Đủ rồi" khi quét ghi luôn số chuyến app Tài xế và số chuyến STN đã lưu
-            • Quét tab Đã giao hàng có thông báo tiến độ và rung nhẹ mỗi trang mới
-            • 2 danh sách Sổ có/Đã giao không có và ngược lại, có nút copy mã trip để dò nhanh
+            • Vuốt danh sách chuyến lên, khung cam thu gọn thành thanh mỏng (tháng và tổng cộng), nhiều chỗ xem chuyến hơn
+            • Bấm thanh mỏng hoặc kéo về đầu danh sách là khung cam mở lại đầy đủ
+            • Nút kính lúp trên thanh mỏng: tìm chuyến theo mã trip, nơi đi, nơi đến, gõ không dấu cũng ra
+            • Mắt ẩn tiền áp dụng cả trên thanh mỏng
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true

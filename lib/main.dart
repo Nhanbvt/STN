@@ -22,6 +22,7 @@ import 'spx_pending.dart';
 import 'check_tien_page.dart';
 import 'doi_chieu.dart';
 import 'doi_chieu_page.dart';
+import 'text_fold.dart';
 
 const kRed = Color(0xFFD32F2F);
 const kOrange = Color(0xFFFF7043);
@@ -117,7 +118,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   void _onHide() { if (mounted) setState(() {}); }
   @override
-  void dispose() { WidgetsBinding.instance.removeObserver(this); hideMoney.removeListener(_onHide); super.dispose(); }
+  void dispose() { WidgetsBinding.instance.removeObserver(this); hideMoney.removeListener(_onHide); _scroll.dispose(); _qc.dispose(); _bq.dispose(); _bqFocus.dispose(); super.dispose(); }
   DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Trip> all = [];
   Map<String, bool> hol = {};
@@ -127,12 +128,51 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   bool spxEnabled = false;
   int dcScanned = 0, dcNeed = 0, dupCodes = 0;
 
+  // Thu gọn khung cam khi vuốt danh sách lên.
+  final _scroll = ScrollController();
+  final _headerKey = GlobalKey(), _entriesKey = GlobalKey(), _barKey = GlobalKey();
+  final _qc = TextEditingController(), _bq = TextEditingController();
+  final _bqFocus = FocusNode();
+  bool _collapsed = false, _barSearch = false;
+
+  void _onScroll() {
+    if (!mounted || !_scroll.hasClients) return;
+    final h = _headerKey.currentContext?.size?.height ?? 0;
+    final barH = MediaQuery.of(context).padding.top + 52;
+    final c = h > 0 && _scroll.offset > h - barH;
+    if (c != _collapsed) setState(() => _collapsed = c);
+  }
+
+  void _expandHeader() {
+    if (_barSearch) setState(() { _barSearch = false; _bqFocus.unfocus(); });
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+  }
+
+  /// Một ô tìm chung cho ô dưới khung cam và ô trên thanh mỏng.
+  void _setQuery(String v) {
+    if (_qc.text != v) _qc.text = v;
+    if (_bq.text != v) _bq.text = v;
+    setState(() => q = v);
+    if (_barSearch) WidgetsBinding.instance.addPostFrameCallback((_) => _showListTop());
+  }
+
+  /// Đang tìm trên thanh mỏng: đưa đầu danh sách kết quả lên ngay dưới thanh.
+  void _showListTop() {
+    if (!mounted || !_scroll.hasClients) return;
+    final h = _headerKey.currentContext?.size?.height ?? 0;
+    final e = _entriesKey.currentContext?.size?.height ?? 0;
+    final b = _barKey.currentContext?.size?.height ?? 0;
+    final target = (h + e - b).clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.jumpTo(target);
+  }
+
   bool get _showDoiChieu => Platform.isAndroid || widget.debugSpxEnabled == true;
   bool get _showSpxEntry => pendingCount > 0 || spxEnabled || widget.debugSpxEnabled == true || Platform.isAndroid;
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     if (widget.debugSkipLoad) {
       pendingCount = widget.debugPendingCount ?? 0;
       spxEnabled = widget.debugSpxEnabled ?? false;
@@ -191,62 +231,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final mt = monthTrips;
     final p = payroll;
-    final shown = mt.where((t) => q.isEmpty || '${t.note} ${t.fromText} ${t.toText}'.toLowerCase().contains(q.toLowerCase())).toList();
+    final shown = mt.where((t) => foldContains('${t.note} ${t.fromText} ${t.toText}', q)).toList();
+    final topPad = MediaQuery.of(context).padding.top;
+    final showBar = _collapsed || _barSearch;
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       floatingActionButton: FloatingActionButton(backgroundColor: kRed, foregroundColor: Colors.white, onPressed: () => editTrip(null), child: const Icon(Icons.add, size: 32)),
-      body: Column(children: [
-        Container(
-          decoration: const BoxDecoration(gradient: LinearGradient(colors: [kRed, kOrange]), borderRadius: BorderRadius.vertical(bottom: Radius.circular(20))),
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 8, 16),
-          child: DefaultTextStyle(
-            style: const TextStyle(color: Colors.white),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Expanded(child: Text('🚚 Sổ Thu Nhập', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white))),
-                PopupMenuButton<String>(icon: const Icon(Icons.more_vert, color: Colors.white), onSelected: menu, itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'stats', child: Text('📊 Thống kê & Nhiên liệu')),
-                  const PopupMenuItem(value: 'fuel', child: Text('⛽ Cập nhật đổ xăng')),
-                  const PopupMenuItem(value: 'cal', child: Text('📅 Lịch vận hành')),
-                  const PopupMenuItem(value: 'hub', child: Text('📍 Vị trí Hub')),
-                  const PopupMenuItem(value: 'phone', child: Text('📞 Số ĐT Hub')),
-                  const PopupMenuItem(value: 'ghep', child: Text('⚙️ Cài đặt ghép chuyến')),
-                  const PopupMenuItem(value: 'bang', child: Text('💲 Bảng giá')),
-                  if (_showSpxEntry) PopupMenuItem(value: 'pending', child: Text(pendingCount > 0 ? '📋 Chuyến chờ xác nhận ($pendingCount)' : '📋 Chuyến chờ xác nhận')),
-                  if (Platform.isAndroid || widget.debugSpxEnabled == true) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
-                  const PopupMenuItem(value: 'checktien', child: Text('💰 Check tiền công ty')),
-                  if (_showDoiChieu) const PopupMenuItem(value: 'doichieu', child: Text('🔀 Đối chiếu SPX')),
-                  const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
-                  const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
-                  const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
-                  const PopupMenuItem(value: 'about', child: Text('ℹ️ Thông tin App')),
-                ]),
-              ]),
-              Row(children: [
-                IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left, color: Colors.white)),
-                Text('Tháng ${month.month}/${month.year}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
-                IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right, color: Colors.white)),
-              ]),
-              GestureDetector(onTap: editProfile, child: Text('👤 ${name.isEmpty ? 'Tên tài xế' : name}   ·   ID: ${driverId.isEmpty ? '---' : driverId}', style: const TextStyle(color: Colors.white))),
-              const SizedBox(height: 4),
-              GestureDetector(onTap: chooseVehicle, child: Text('🚐 $vehicle ▾', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
-              const SizedBox(height: 10),
-              Wrap(spacing: 18, runSpacing: 6, children: [
-                stat('Số chuyến', hideMoney.value ? '****' : '${p.trips}'),
-                stat('Ngày công', '${fmtNum(p.cong)}/${p.congChuan}'),
-                stat('Tiền chuyến', vndH(p.tripMoney)),
-                stat('Tiền công', vnd(p.luong)),
-                if (p.congTangCa > 0) stat('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa)),
-                if (p.congLeThem > 0) stat('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe)),
-              ]),
-              const SizedBox(height: 8),
-              Center(child: Column(children: [
-                Row(mainAxisSize: MainAxisSize.min, children: [const Text('TỔNG CỘNG', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70, letterSpacing: 1)), const SizedBox(width: 6), eyeBtn(color: Colors.white, size: 20)]),
-                Text(vndH(p.tong), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
-              ])),
-            ]),
-          ),
-        ),
+      body: Stack(children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) { WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll()); return false; },
+          child: CustomScrollView(
+            key: const ValueKey('home-scroll'),
+            controller: _scroll,
+            slivers: [
+              SliverToBoxAdapter(child: KeyedSubtree(key: _headerKey, child: _header(p))),
+              SliverToBoxAdapter(child: Column(key: _entriesKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Material(
           key: const ValueKey('check-tien-entry'),
           color: Colors.white,
@@ -324,38 +323,170 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(onChanged: (v) => setState(() => q = v), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Tìm mã trip, nơi đi, nơi đến...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)))),
-        ),
-        Expanded(child: shown.isEmpty ? const Center(child: Text('Chưa có chuyến nào')) : ListView.builder(
-          padding: const EdgeInsets.only(bottom: 90),
-          itemCount: shown.length,
-          itemBuilder: (_, i) {
-            final t = shown[i];
-            return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: InkWell(
-              onTap: () => editTrip(t),
-              onLongPress: () => deleteTrip(t),
-              child: Padding(padding: const EdgeInsets.fromLTRB(10, 8, 0, 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: kOrange.withValues(alpha: .15), borderRadius: BorderRadius.circular(10)), child: Text(t.date.substring(5).split('-').reversed.join('/'), style: const TextStyle(color: kRed, fontWeight: FontWeight.bold, fontSize: 13))),
-                    const SizedBox(width: 6),
-                    Expanded(child: Text(t.note.isEmpty ? t.route : t.note, style: TextStyle(fontSize: 12, color: Colors.grey.shade600), softWrap: true)),
-                  ]),
-                  const SizedBox(height: 4),
-                  Text('${t.fromText} → ${t.toText}', softWrap: true, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
-                ])),
-                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Padding(padding: const EdgeInsets.only(left: 4, right: 2), child: Text(hideMoney.value ? '****' : vnd(t.price), style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 13))),
-                  IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 36, minHeight: 32), iconSize: 20, icon: const Icon(Icons.delete_outline), onPressed: () => deleteTrip(t)),
-                ]),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: TextField(controller: _qc, onChanged: _setQuery, decoration: InputDecoration(prefixIcon: const Icon(Icons.search), suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery('')), hintText: 'Tìm mã trip, nơi đi, nơi đến...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)))),
+                ),
               ])),
-            ));
-          },
-        )),
+              if (shown.isEmpty)
+                SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(vertical: 40), child: Center(child: Text(q.isEmpty ? 'Chưa có chuyến nào' : 'Không có chuyến khớp "$q"'))))
+              else
+                SliverList(delegate: SliverChildBuilderDelegate((_, i) => _tripCard(shown[i]), childCount: shown.length)),
+              // Chừa chỗ dưới cho nút +; khi đang tìm ở thanh mỏng thì chừa thêm một màn để thanh không bị bật mở lại.
+              SliverToBoxAdapter(child: SizedBox(height: 90 + (_barSearch ? MediaQuery.of(context).size.height : 0))),
+            ],
+          ),
+        ),
+        Positioned(
+          top: 0, left: 0, right: 0,
+          child: IgnorePointer(
+            ignoring: !showBar,
+            child: AnimatedSlide(
+              offset: showBar ? Offset.zero : const Offset(0, -1),
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              child: AnimatedOpacity(opacity: showBar ? 1 : 0, duration: const Duration(milliseconds: 200), child: _thinBar(p, topPad)),
+            ),
+          ),
+        ),
       ]),
     );
+  }
+
+  Widget _header(Payroll p) => Container(
+    decoration: const BoxDecoration(gradient: LinearGradient(colors: [kRed, kOrange]), borderRadius: BorderRadius.vertical(bottom: Radius.circular(20))),
+    padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 8, 16),
+    child: DefaultTextStyle(
+      style: const TextStyle(color: Colors.white),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('🚚 Sổ Thu Nhập', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white))),
+          PopupMenuButton<String>(icon: const Icon(Icons.more_vert, color: Colors.white), onSelected: menu, itemBuilder: (_) => [
+            const PopupMenuItem(value: 'stats', child: Text('📊 Thống kê & Nhiên liệu')),
+            const PopupMenuItem(value: 'fuel', child: Text('⛽ Cập nhật đổ xăng')),
+            const PopupMenuItem(value: 'cal', child: Text('📅 Lịch vận hành')),
+            const PopupMenuItem(value: 'hub', child: Text('📍 Vị trí Hub')),
+            const PopupMenuItem(value: 'phone', child: Text('📞 Số ĐT Hub')),
+            const PopupMenuItem(value: 'ghep', child: Text('⚙️ Cài đặt ghép chuyến')),
+            const PopupMenuItem(value: 'bang', child: Text('💲 Bảng giá')),
+            if (_showSpxEntry) PopupMenuItem(value: 'pending', child: Text(pendingCount > 0 ? '📋 Chuyến chờ xác nhận ($pendingCount)' : '📋 Chuyến chờ xác nhận')),
+            if (Platform.isAndroid || widget.debugSpxEnabled == true) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
+            const PopupMenuItem(value: 'checktien', child: Text('💰 Check tiền công ty')),
+            if (_showDoiChieu) const PopupMenuItem(value: 'doichieu', child: Text('🔀 Đối chiếu SPX')),
+            const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
+            const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
+            const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
+            const PopupMenuItem(value: 'about', child: Text('ℹ️ Thông tin App')),
+          ]),
+        ]),
+        Row(children: [
+          IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left, color: Colors.white)),
+          Text('Tháng ${month.month}/${month.year}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
+          IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right, color: Colors.white)),
+        ]),
+        GestureDetector(onTap: editProfile, child: Text('👤 ${name.isEmpty ? 'Tên tài xế' : name}   ·   ID: ${driverId.isEmpty ? '---' : driverId}', style: const TextStyle(color: Colors.white))),
+        const SizedBox(height: 4),
+        GestureDetector(onTap: chooseVehicle, child: Text('🚐 $vehicle ▾', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+        const SizedBox(height: 10),
+        Wrap(spacing: 18, runSpacing: 6, children: [
+          stat('Số chuyến', hideMoney.value ? '****' : '${p.trips}'),
+          stat('Ngày công', '${fmtNum(p.cong)}/${p.congChuan}'),
+          stat('Tiền chuyến', vndH(p.tripMoney)),
+          stat('Tiền công', vnd(p.luong)),
+          if (p.congTangCa > 0) stat('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa)),
+          if (p.congLeThem > 0) stat('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe)),
+        ]),
+        const SizedBox(height: 8),
+        Center(child: Column(children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [const Text('TỔNG CỘNG', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70, letterSpacing: 1)), const SizedBox(width: 6), eyeBtn(color: Colors.white, size: 20)]),
+          Text(vndH(p.tong), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
+        ])),
+      ]),
+    ),
+  );
+
+  /// Thanh mỏng khi vuốt danh sách lên: tên, tháng, tổng cộng (theo mắt ẩn tiền), nút tìm. Bấm thanh để mở lại khung đầy đủ.
+  Widget _thinBar(Payroll p, double topPad) => Material(
+        key: const ValueKey('home-thin-bar'),
+        elevation: 4,
+        color: Colors.transparent,
+        child: Container(
+          key: _barKey,
+          decoration: const BoxDecoration(gradient: LinearGradient(colors: [kRed, kOrange]), borderRadius: BorderRadius.vertical(bottom: Radius.circular(14))),
+          padding: EdgeInsets.fromLTRB(14, topPad + 4, 4, 6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(
+                child: InkWell(
+                  key: const ValueKey('home-thin-bar-tap'),
+                  onTap: _expandHeader,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(children: [
+                      Flexible(child: Text('Sổ Thu Nhập · Tháng ${month.month.toString().padLeft(2, '0')}/${month.year}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<bool>(valueListenable: hideMoney, builder: (_, __, ___) => Text(vndH(p.tong), key: const ValueKey('home-thin-total'), style: const TextStyle(color: Colors.yellowAccent, fontWeight: FontWeight.bold, fontSize: 15))),
+                    ]),
+                  ),
+                ),
+              ),
+              eyeBtn(color: Colors.white, size: 20),
+              IconButton(
+                key: const ValueKey('home-thin-search'),
+                tooltip: 'Tìm chuyến',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(_barSearch ? Icons.search_off : Icons.search, color: Colors.white),
+                onPressed: () => setState(() {
+                  _barSearch = !_barSearch;
+                  if (_barSearch) { _bq.text = q; _bqFocus.requestFocus(); WidgetsBinding.instance.addPostFrameCallback((_) => _showListTop()); } else { _bqFocus.unfocus(); }
+                }),
+              ),
+            ]),
+            if (_barSearch)
+              Padding(
+                padding: const EdgeInsets.only(right: 10, bottom: 2),
+                child: TextField(
+                  key: const ValueKey('home-thin-search-field'),
+                  controller: _bq,
+                  focusNode: _bqFocus,
+                  onChanged: _setQuery,
+                  style: const TextStyle(fontSize: 14),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    hintText: 'Mã trip, nơi đi, nơi đến...',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: IconButton(key: const ValueKey('home-thin-search-clear'), icon: const Icon(Icons.close, size: 20), onPressed: () => _setQuery('')),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+
+  Widget _tripCard(Trip t) {
+    return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: InkWell(
+      onTap: () => editTrip(t),
+      onLongPress: () => deleteTrip(t),
+      child: Padding(padding: const EdgeInsets.fromLTRB(10, 8, 0, 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: kOrange.withValues(alpha: .15), borderRadius: BorderRadius.circular(10)), child: Text(t.date.substring(5).split('-').reversed.join('/'), style: const TextStyle(color: kRed, fontWeight: FontWeight.bold, fontSize: 13))),
+            const SizedBox(width: 6),
+            Expanded(child: Text(t.note.isEmpty ? t.route : t.note, style: TextStyle(fontSize: 12, color: Colors.grey.shade600), softWrap: true)),
+          ]),
+          const SizedBox(height: 4),
+          Text('${t.fromText} → ${t.toText}', softWrap: true, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+        ])),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Padding(padding: const EdgeInsets.only(left: 4, right: 2), child: Text(hideMoney.value ? '****' : vnd(t.price), style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 13))),
+          IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 36, minHeight: 32), iconSize: 20, icon: const Icon(Icons.delete_outline), onPressed: () => deleteTrip(t)),
+        ]),
+      ])),
+    ));
   }
 
   Widget stat(String k, String v, {bool eye = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
