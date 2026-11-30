@@ -7,6 +7,8 @@ import 'hub_seed_vung.dart';
 import 'hub_region.dart';
 import 'price_table.dart';
 import 'spx_parser.dart';
+import 'check_tien_models.dart';
+import 'doi_chieu.dart';
 export 'payroll.dart';
 
 const vehicles = ['Xe Van < 1 Tấn', 'Xe Tải 2 Tấn', 'Xe Tải 5 Tấn', 'Xe Tải 8 Tấn'];
@@ -54,7 +56,7 @@ class DB {
   static late Database db;
   static Future<void> init() async {
     // QUY TẮC: migration chỉ được THÊM (bảng/cột mới), không xoá dữ liệu người dùng.
-    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 9, onUpgrade: (d, o, n) async {
+    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 11, onUpgrade: (d, o, n) async {
       if (o < 2) await seedPrices(d, migrate: true);
       if (o < 3) { await d.execute(_hubSql); await dedupe(d); }
       if (o < 4) await d.execute(_phoneSql);
@@ -78,12 +80,17 @@ class DB {
       if (o < 7) await d.execute(_holidaySql); // ngày lễ chỉnh tay (bảng mới, không đụng dữ liệu cũ)
       if (o < 8) await d.execute(_pendingSql); // chuyến chờ xác nhận từ SPX (bảng mới)
       if (o < 9) { await d.execute(_notifiedSql); await seedNotifiedFromExisting(d); } // mã đã báo, không báo lại
+      if (o < 10) await d.execute(_checkTienSql); // bản lưu check tiền công ty (chỉ thêm)
+      if (o < 11) { await d.execute(_spxScanSql); await d.execute(_dateFixSql); } // đối chiếu SPX (bảng mới, chỉ thêm)
     }, onCreate: (d, v) async {
       await d.execute(_hubSql);
       await d.execute(_phoneSql);
       await d.execute(_holidaySql);
       await d.execute(_pendingSql);
       await d.execute(_notifiedSql);
+      await d.execute(_checkTienSql);
+      await d.execute(_spxScanSql);
+      await d.execute(_dateFixSql);
       await d.execute('CREATE TABLE trips(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, route TEXT, from_pts TEXT, to_pts TEXT, band_id INTEGER, price INTEGER, note TEXT, vehicle TEXT)');
       await d.execute('CREATE TABLE bands(id INTEGER PRIMARY KEY AUTOINCREMENT, vehicle TEXT, route TEXT, label TEXT, base_price INTEGER, placeholder INTEGER)');
       await d.execute('CREATE TABLE fuel(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, liters REAL, km REAL)');
@@ -119,6 +126,35 @@ class DB {
   static const _holidaySql = 'CREATE TABLE IF NOT EXISTS holiday_overrides(date TEXT PRIMARY KEY, is_holiday INTEGER)';
   static const _pendingSql = 'CREATE TABLE IF NOT EXISTS pending_trips(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, date TEXT, dep_time TEXT, dep_place TEXT, arr_time TEXT, arr_place TEXT, stations TEXT, stops TEXT, raw_text TEXT, captured_at TEXT, status TEXT NOT NULL DEFAULT \'pending\')';
   static const _notifiedSql = 'CREATE TABLE IF NOT EXISTS notified_trip_codes(code TEXT PRIMARY KEY, notified_at TEXT)';
+  static const _checkTienSql = 'CREATE TABLE IF NOT EXISTS check_tien_snapshots(id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, email TEXT NOT NULL, checked_at TEXT NOT NULL, trips_json TEXT NOT NULL, totals_json TEXT NOT NULL, match_pct REAL, khop INTEGER, lech INTEGER, thieu INTEGER, chua_co INTEGER, so_trip_money INTEGER, cty_phi_dv REAL, cty_tong REAL, so_tong INTEGER)';
+  static const _exportTables = ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips', 'notified_trip_codes', 'check_tien_snapshots'];
+
+  static Future<int> saveCheckTienSnapshot(CheckTienSnapshot s) async =>
+      db.insert('check_tien_snapshots', s.toRow()..remove('id'));
+
+  static Future<CheckTienSnapshot?> latestCheckTienSnapshot({String? month, String? email}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (month != null) { where.add('month=?'); args.add(month); }
+    if (email != null) { where.add('email=?'); args.add(email); }
+    final r = await db.query('check_tien_snapshots', where: where.isEmpty ? null : where.join(' AND '), whereArgs: args.isEmpty ? null : args, orderBy: 'checked_at DESC, id DESC', limit: 1);
+    return r.isEmpty ? null : CheckTienSnapshot.fromRow(r.first);
+  }
+
+  static Future<List<CheckTienSnapshot>> checkTienHistory({String? month, String? email, int limit = 24}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (month != null) { where.add('month=?'); args.add(month); }
+    if (email != null) { where.add('email=?'); args.add(email); }
+    final r = await db.query('check_tien_snapshots', where: where.isEmpty ? null : where.join(' AND '), whereArgs: args.isEmpty ? null : args, orderBy: 'checked_at ASC, id ASC', limit: limit);
+    return r.map(CheckTienSnapshot.fromRow).toList();
+  }
+
+  static Future<List<String>> checkTienMonthsWithSnapshot({String? email}) async {
+    final r = await db.query('check_tien_snapshots', distinct: true, columns: ['month'], where: email == null ? null : 'email=?', whereArgs: email == null ? null : [email], orderBy: 'month DESC');
+    return r.map((e) => '${e['month']}').toList();
+  }
+
 
   /// Đánh dấu mã đã có trong sổ hoặc bảng chờ để không báo lại sau khi nâng bản.
   static Future<void> seedNotifiedFromExisting(DatabaseExecutor d) async {
@@ -149,6 +185,143 @@ class DB {
       await db.insert('holiday_overrides', {'date': date, 'is_holiday': value ? 1 : 0}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
+  static const _spxScanSql = 'CREATE TABLE IF NOT EXISTS spx_scans(code TEXT PRIMARY KEY, card_date TEXT, dep_time TEXT, arr_time TEXT, dep_place TEXT, arr_place TEXT, stops TEXT, done_date TEXT, done_time TEXT, seen_at TEXT)';
+  static const _dateFixSql = 'CREATE TABLE IF NOT EXISTS trip_date_fixes(id INTEGER PRIMARY KEY AUTOINCREMENT, trip_id INTEGER NOT NULL, code TEXT, old_date TEXT NOT NULL, new_date TEXT NOT NULL, fixed_at TEXT, undone INTEGER NOT NULL DEFAULT 0)';
+
+  // ---------------- Đối chiếu SPX ----------------
+  static SpxScan _scanFrom(Map m) => SpxScan(
+        code: '${m['code']}',
+        cardDate: '${m['card_date'] ?? ''}',
+        depTime: '${m['dep_time'] ?? ''}',
+        arrTime: '${m['arr_time'] ?? ''}',
+        depPlace: '${m['dep_place'] ?? ''}',
+        arrPlace: '${m['arr_place'] ?? ''}',
+        stops: PendingTrip.decodeStops('${m['stops'] ?? ''}'),
+        doneDate: (m['done_date'] as String?)?.isEmpty == true ? null : m['done_date'] as String?,
+        doneTime: (m['done_time'] as String?)?.isEmpty == true ? null : m['done_time'] as String?,
+        seenAt: '${m['seen_at'] ?? ''}',
+      );
+
+  static Future<List<SpxScan>> spxScans() async => (await db.query('spx_scans')).map(_scanFrom).toList();
+
+  static Future<SpxScan?> spxScan(String code) async {
+    final r = await db.query('spx_scans', where: 'code=?', whereArgs: [code.trim().toUpperCase()], limit: 1);
+    return r.isEmpty ? null : _scanFrom(r.first);
+  }
+
+  /// Lưu/cập nhật thẻ quét được. Giữ ngày "Đã giao hàng" đã có, giữ danh sách trạm đầy đủ hơn.
+  static Future<void> upsertSpxScan(SpxScan s) async {
+    final code = s.code.trim().toUpperCase();
+    if (code.isEmpty) return;
+    final old = await spxScan(code);
+    var next = s;
+    if (old != null) {
+      final keepStops = namedStopCount(old.stops) > namedStopCount(s.stops);
+      next = SpxScan(
+        code: code,
+        cardDate: s.cardDate.isEmpty ? old.cardDate : s.cardDate,
+        depTime: keepStops || s.depTime.isEmpty ? old.depTime : s.depTime,
+        arrTime: keepStops || s.arrTime.isEmpty ? old.arrTime : s.arrTime,
+        depPlace: keepStops || s.depPlace.isEmpty ? old.depPlace : s.depPlace,
+        arrPlace: keepStops || s.arrPlace.isEmpty ? old.arrPlace : s.arrPlace,
+        stops: keepStops ? old.stops : s.stops,
+        doneDate: s.doneDate ?? old.doneDate,
+        doneTime: s.doneTime ?? old.doneTime,
+        seenAt: s.seenAt.isEmpty ? old.seenAt : s.seenAt,
+      );
+    }
+    await db.insert('spx_scans', {
+      'code': code,
+      'card_date': next.cardDate,
+      'dep_time': next.depTime,
+      'arr_time': next.arrTime,
+      'dep_place': next.depPlace,
+      'arr_place': next.arrPlace,
+      'stops': PendingTrip.encodeStops(next.stops),
+      'done_date': next.doneDate,
+      'done_time': next.doneTime,
+      'seen_at': next.seenAt,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Gắn ngày "Đã giao hàng" từ màn Thông tin nhiệm vụ vào thẻ đã quét. Trả về mã đã gắn.
+  static Future<String?> applyDetailToScans(SpxMissionDetail d, {String? lastCode}) async {
+    if (d.deliveredDate == null) return null;
+    final code = matchDetailToScan(d, await spxScans(), lastCode: lastCode);
+    if (code == null) return null;
+    await db.update('spx_scans', {'done_date': d.deliveredDate, 'done_time': d.deliveredTime ?? ''}, where: 'code=?', whereArgs: [code]);
+    return code;
+  }
+
+  static DateFix _fixFrom(Map m) => DateFix(
+        id: m['id'] as int?,
+        tripId: (m['trip_id'] as num).toInt(),
+        code: '${m['code'] ?? ''}',
+        oldDate: '${m['old_date']}',
+        newDate: '${m['new_date']}',
+        fixedAt: '${m['fixed_at'] ?? ''}',
+        undone: (m['undone'] as num? ?? 0) != 0,
+      );
+
+  static Future<List<DateFix>> dateFixes() async => (await db.query('trip_date_fixes', orderBy: 'id DESC')).map(_fixFrom).toList();
+
+  /// Đổi ngày một chuyến trong sổ, ghi lại ngày cũ để Hoàn tác. Chỉ đổi cột date.
+  static Future<DateFix?> fixTripDate(int tripId, String newDate, {String code = ''}) async {
+    return db.transaction((tx) async {
+      final r = await tx.query('trips', columns: ['date'], where: 'id=?', whereArgs: [tripId], limit: 1);
+      if (r.isEmpty) return null;
+      final old = '${r.first['date']}';
+      if (normYmd(old) == newDate) return null;
+      await tx.update('trips', {'date': newDate}, where: 'id=?', whereArgs: [tripId]);
+      final now = DateTime.now().toIso8601String();
+      final id = await tx.insert('trip_date_fixes', {'trip_id': tripId, 'code': code, 'old_date': old, 'new_date': newDate, 'fixed_at': now, 'undone': 0});
+      return DateFix(id: id, tripId: tripId, code: code, oldDate: old, newDate: newDate, fixedAt: now);
+    });
+  }
+
+  /// Trả ngày cũ. Chỉ đổi lại nếu chuyến vẫn đang mang ngày đã sửa (không đè thay đổi tay sau đó).
+  static Future<bool> undoDateFix(int fixId) async {
+    return db.transaction((tx) async {
+      final r = await tx.query('trip_date_fixes', where: 'id=?', whereArgs: [fixId], limit: 1);
+      if (r.isEmpty) return false;
+      final f = _fixFrom(r.first);
+      if (f.undone) return false;
+      final t = await tx.query('trips', columns: ['date'], where: 'id=?', whereArgs: [f.tripId], limit: 1);
+      var ok = false;
+      if (t.isNotEmpty && normYmd('${t.first['date']}') == normYmd(f.newDate)) {
+        await tx.update('trips', {'date': f.oldDate}, where: 'id=?', whereArgs: [f.tripId]);
+        ok = true;
+      }
+      await tx.update('trip_date_fixes', {'undone': 1}, where: 'id=?', whereArgs: [fixId]);
+      return ok;
+    });
+  }
+
+  /// Nút Thêm ở Đối chiếu: đưa thẻ SPX vào Chuyến chờ (ngày = ngày tính) để anh chọn giá rồi lưu.
+  static Future<bool> addPendingFromScan(SpxScan s) async {
+    if (await codeExists(s.code)) return false;
+    final stops = s.stops.isNotEmpty ? s.stops : [SpxStop(time: s.depTime, name: s.depPlace), if (s.arrPlace.isNotEmpty) SpxStop(time: s.arrTime, name: s.arrPlace)];
+    final existing = await pendingByCode(s.code);
+    if (existing != null && existing.id != null) {
+      await db.update('pending_trips', {'status': 'pending', 'date': s.effectiveDate}, where: 'id=?', whereArgs: [existing.id]);
+      return true;
+    }
+    await db.insert('pending_trips', {
+      'code': s.code,
+      'date': s.effectiveDate,
+      'dep_time': s.depTime,
+      'dep_place': s.depPlace,
+      'arr_time': s.arrTime,
+      'arr_place': s.arrPlace,
+      'stations': '${namedStopCount(stops)} Trạm',
+      'stops': PendingTrip.encodeStops(stops),
+      'raw_text': '',
+      'captured_at': DateTime.now().toIso8601String(),
+      'status': 'pending',
+    });
+    return true;
+  }
+
   static const _hubSql = 'CREATE TABLE IF NOT EXISTS hubs(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, lat REAL, lng REAL, note TEXT, region TEXT)';
 
   static String tripKey(Map t) => '${t['note'] ?? ''}'.trim().isNotEmpty
@@ -456,7 +629,7 @@ class DB {
 
   static Future<Map<String, dynamic>> exportAll() async => {
         'app': 'so_thu_nhap', 'version': 1,
-        for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips', 'notified_trip_codes']) t: t == 'settings' ? await db.query(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : await db.query(t),
+        for (final t in _exportTables) t: t == 'settings' ? await db.query(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied' AND k NOT LIKE 'check_tien_%'") : await db.query(t),
       };
   /// Nhận dạng file: định dạng của app này (có 'app') hoặc app Android cũ (trips có 'tripCode').
   static bool isOldFormat(Map<String, dynamic> d) => d['trips'] is List && (d['trips'] as List).isNotEmpty && (d['trips'] as List).first is Map && ((d['trips'] as List).first as Map).containsKey('tripCode');
@@ -520,7 +693,7 @@ class DB {
 
   static Future<void> importAll(Map<String, dynamic> data) async {
     await db.transaction((tx) async {
-      for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips', 'notified_trip_codes']) {
+      for (final t in _exportTables) {
         if (data[t] is! List) continue;
         final keep = t == 'settings';
         await (keep ? tx.delete(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : tx.delete(t));

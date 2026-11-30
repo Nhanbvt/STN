@@ -86,8 +86,9 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Xoá chuyến trong sổ thì lần mở app Tài xế sau sẽ báo lại để cập nhật
-            • Sửa lỗi hiếm không báo chuyến mới
+            • Sửa nhận diện chuyến ở tab Cần giao và Đã giao hàng của app Tài xế
+            • Check tiền công ty: so tiền từng trip với bảng công ty theo tháng (cần mã kích hoạt)
+            • Đối chiếu SPX: quét tab Đã giao hàng, tìm chuyến thiếu trong sổ, sửa ngày theo ngày hoàn thành (có Hoàn tác)
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true

@@ -19,6 +19,10 @@ import 'op_calendar.dart';
 import 'spx_capture.dart';
 import 'spx_settings.dart';
 import 'spx_pending.dart';
+import 'check_tien_page.dart';
+import 'check_tien_prefs.dart';
+import 'doi_chieu.dart';
+import 'doi_chieu_page.dart';
 
 const kRed = Color(0xFFD32F2F);
 const kOrange = Color(0xFFFF7043);
@@ -122,7 +126,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   String q = '', name = '', driverId = '', vehicle = vehicles[0];
   int pendingCount = 0;
   bool spxEnabled = false;
+  int dcScanned = 0, dcNeed = 0;
 
+  bool get _showDoiChieu => Platform.isAndroid || widget.debugSpxEnabled == true;
   bool get _showSpxEntry => pendingCount > 0 || spxEnabled || widget.debugSpxEnabled == true || Platform.isAndroid;
 
   @override
@@ -165,6 +171,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     name = await DB.get('name'); driverId = await DB.get('driver_id'); vehicle = await DB.get('vehicle', vehicles[0]);
     try { await ingestSpxCaptures(); } catch (_) {}
     pendingCount = widget.debugPendingCount ?? await DB.pendingCount();
+    try {
+      final r = doiChieu(DateFormat('yyyy-MM').format(month), await DB.spxScans(), all, fixes: await DB.dateFixes());
+      dcScanned = r.scanned.length;
+      dcNeed = r.canXem;
+    } catch (_) {}
     spxEnabled = widget.debugSpxEnabled ?? await SpxCapture.instance.isEnabled();
     try { await SpxCapture.instance.syncKnownCodes(); } catch (_) {}
     if (mounted) setState(() {});
@@ -200,6 +211,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   const PopupMenuItem(value: 'bang', child: Text('💲 Bảng giá')),
                   if (_showSpxEntry) PopupMenuItem(value: 'pending', child: Text(pendingCount > 0 ? '📋 Chuyến chờ xác nhận ($pendingCount)' : '📋 Chuyến chờ xác nhận')),
                   if (Platform.isAndroid || widget.debugSpxEnabled == true) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
+                  const PopupMenuItem(value: 'checktien', child: Text('💰 Check tiền công ty')),
+                  if (_showDoiChieu) const PopupMenuItem(value: 'doichieu', child: Text('🔀 Đối chiếu SPX')),
                   const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
                   const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
                   const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
@@ -231,6 +244,55 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ]),
           ),
         ),
+        Material(
+          key: const ValueKey('check-tien-entry'),
+          color: Colors.white,
+          child: InkWell(
+            onTap: _openCheckTien,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(children: [
+                Icon(Icons.payments_outlined, color: Color(0xFF2E7D32)),
+                SizedBox(width: 10),
+                Expanded(child: Text('Check tiền công ty', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.black87))),
+                Icon(Icons.chevron_right, color: Color(0xFF2E7D32)),
+              ]),
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        if (_showDoiChieu) ...[
+          Material(
+            key: const ValueKey('doi-chieu-entry'),
+            color: dcNeed > 0 ? const Color(0xFFFFF3E0) : Colors.white,
+            child: InkWell(
+              onTap: _openDoiChieu,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(children: [
+                  const Icon(Icons.compare_arrows, color: Color(0xFFE65100)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Đối chiếu SPX', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.black87)),
+                    if (dcScanned > 0)
+                      Text('$dcScanned chuyến đã quét${dcNeed > 0 ? ' · $dcNeed cần xem' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: dcNeed > 0 ? const Color(0xFFE65100) : const Color(0xFF2E7D32))),
+                  ])),
+                  if (dcNeed > 0)
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 22),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: const BoxDecoration(color: Color(0xFFE65100), borderRadius: BorderRadius.all(Radius.circular(11))),
+                      alignment: Alignment.center,
+                      child: Text('$dcNeed', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right, color: Color(0xFFE65100)),
+                ]),
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+        ],
         if (pendingCount > 0 || spxEnabled)
           Material(
             key: const ValueKey('spx-pending-entry'),
@@ -338,6 +400,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       case 'bang': await Navigator.push(context, MaterialPageRoute(builder: (_) => const PricePage()));
       case 'pending': await _openPending();
       case 'spx': await Navigator.push(context, MaterialPageRoute(builder: (_) => const SpxSettingsPage()));
+      case 'checktien': await _openCheckTien();
+      case 'doichieu': await _openDoiChieu();
       case 'export':
         final f = File('${(await getTemporaryDirectory()).path}/so_thu_nhap_${ymd(DateTime.now())}.json');
         await f.writeAsString(const JsonEncoder.withIndent(' ').convert(await DB.exportAll()));
@@ -365,6 +429,31 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => PendingTripsPage(vehicle: vehicle)));
     if (mounted) load();
   }
+  Future<void> _openCheckTien() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => CheckTienPage(
+      vehicle: vehicle,
+      onAddTrip: (ct) async {
+        final draft = Trip(date: ct.date, route: routeTypes[0], from: [''], to: [''], note: ct.code, vehicle: vehicle, price: ct.feeRound);
+        final saved = await showDialog<bool>(context: context, builder: (_) => TripDialog(trip: draft, vehicle: vehicle, asNew: true, suggestPrice: ct.feeRound));
+        return saved == true;
+      },
+    )));
+    if (mounted) load();
+  }
+  /// Đối chiếu SPX dùng chung khoá kích hoạt với Check tiền công ty: chưa kích hoạt thì mở màn nhập mã trước.
+  Future<void> _openDoiChieu() async {
+    var unlocked = false;
+    try { unlocked = await (await defaultCheckTienLock()).isUnlocked(); } catch (_) {}
+    if (!unlocked) {
+      if (!mounted) return;
+      await _openCheckTien();
+      try { unlocked = await (await defaultCheckTienLock()).isUnlocked(); } catch (_) {}
+      if (!unlocked || !mounted) return;
+    }
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => DoiChieuPage(vehicle: vehicle, initialMonth: month)));
+    if (mounted) load();
+  }
   Future<void> _openPendingIfLaunched() async {
     final a = await SpxCapture.instance.consumeLaunchAction();
     if (a == 'pending' && mounted) await _openPending();
@@ -376,7 +465,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 class TripDialog extends StatefulWidget {
   final Trip? trip;
   final String vehicle;
-  const TripDialog({super.key, this.trip, required this.vehicle});
+  final bool asNew;
+  final int? suggestPrice;
+  const TripDialog({super.key, this.trip, required this.vehicle, this.asNew = false, this.suggestPrice});
   @override
   State<TripDialog> createState() => _TripDialogState();
 }
@@ -405,7 +496,20 @@ class _TripDialogState extends State<TripDialog> {
     route = t?.route ?? routeTypes[0];
     vehicle = t?.vehicle ?? widget.vehicle;
     bandId = t?.bandId;
-    () async { bands = await DB.bands(); places = placeCache = PlaceIndex([...await DB.places(), ...(await DB.hubs()).map((h) => '${h['name']}')]); final g = await DB.ghep(); gd = g.$1; gn = g.$2; _loaded = true; if (mounted) setState(() {}); }();
+    () async {
+      bands = await DB.bands();
+      places = placeCache = PlaceIndex([...await DB.places(), ...(await DB.hubs()).map((h) => '${h['name']}')]);
+      final g = await DB.ghep(); gd = g.$1; gn = g.$2;
+      final sp = widget.suggestPrice;
+      if (sp != null && bandId == null) {
+        Band? hit = bands.where((b) => b.vehicle == vehicle && b.route == route && b.price == sp).firstOrNull;
+        hit ??= bands.where((b) => b.vehicle == vehicle && b.price == sp).firstOrNull;
+        hit ??= bands.where((b) => b.price == sp).firstOrNull;
+        if (hit != null) { bandId = hit.id; route = hit.route; vehicle = hit.vehicle; }
+      }
+      _loaded = true;
+      if (mounted) setState(() {});
+    }();
   }
 
   List<Band> get options => bands.where((b) => b.vehicle == vehicle && b.route == route).toList();
@@ -435,7 +539,7 @@ class _TripDialogState extends State<TripDialog> {
     // Giữ nguyên mức đã lưu: chỉ tự chọn lại khi bảng giá đã tải xong mà mức cũ không thuộc loại xe/hành trình đang chọn
     if (_loaded && !options.any((b) => b.id == bandId)) bandId = options.isEmpty ? null : options.first.id;
     return AlertDialog(
-      title: Text(widget.trip == null ? 'Thêm Chuyến' : 'Sửa Chuyến', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
+      title: Text((widget.trip == null || widget.asNew || widget.trip?.id == null) ? 'Thêm Chuyến' : 'Sửa Chuyến', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
       content: SizedBox(width: 400, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: date, readOnly: true, decoration: const InputDecoration(labelText: 'Ngày (YYYY-MM-DD)'), onTap: () async {
           final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(date.text) ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));

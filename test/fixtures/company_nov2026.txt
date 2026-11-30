@@ -1,0 +1,21 @@
+Mã trip	Ngày	Kilomet	Phí trip
+LT9DMS7UZ5B7H 01/11 75,80 km 198.400
+LT9DM5TAUX4EA 01/11 61,48 km 176.640
+LT9DMNWZSYCFE 02/11 17,56 km 78.080
+LT9DMRN4YWN74 15/11 92,35 km 226.560
+LT9DMDGT5YNB8 22/11 34,44 km 113.920
+LT9DM73F3MK97 29/11 71,05 km 176.640
+LT9DMHGNMTJMJ 29/11 60,12 km 176.640
+1 - 7 / 89
+Ngày công 27
+Phí học việc 0
+Lương cơ bản 4.800.000
+Tăng ca 312.345,67
+Phạt trễ 0
+Phí dịch vụ 14.100.000
+Phí cấm tải (nằm tải) 0
+Phí chờ (tuyến IR) 0
+Phí bốc xếp 0
+Phí kiểm đếm 0
+Tổng phí dịch vụ 14.100.000
+Tổng cộng 19.212.345

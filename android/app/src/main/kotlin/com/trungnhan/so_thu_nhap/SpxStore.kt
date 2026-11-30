@@ -23,14 +23,18 @@ class SpxStore(ctx: Context) {
     fun enqueue(text: String, lastCode: String?, pkg: String?, label: String?) {
         try {
             val arr = parseArray(safeGetString("queue", "[]"))
+            // Bỏ khung trùng hệt khung đã chờ (cuộn qua lại tab Đã giao hàng).
+            for (i in 0 until arr.length()) {
+                if (arr.optJSONObject(i)?.optString("text") == text) return
+            }
             val o = JSONObject()
             o.put("text", text)
             o.put("lastCode", lastCode ?: "")
             o.put("package", pkg ?: "")
             o.put("label", label ?: "")
             arr.put(o)
-            // Giữ tối đa 20 khung hình.
-            while (arr.length() > 20) arr.remove(0)
+            // Giữ tối đa 80 khung hình (đủ cho một lượt cuộn hết tab Đã giao hàng trong tháng).
+            while (arr.length() > 80) arr.remove(0)
             p.edit().putString("queue", arr.toString()).apply()
         } catch (_: Exception) {}
     }

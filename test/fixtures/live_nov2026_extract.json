@@ -1,0 +1,558 @@
+{
+  "note": "Dữ liệu tổng hợp (giả lập) theo đúng định dạng bảng Looker, không phải số thật.",
+  "footer": {
+    "start": 1,
+    "end": 89,
+    "total": 89,
+    "text": "1 - 89 / 89"
+  },
+  "totals": {
+    "Ngày công": "27",
+    "Phí học việc": "0",
+    "Lương cơ bản": "4.800.000 ₫",
+    "Tăng ca": "312.345,67",
+    "Phạt trễ": "0",
+    "Phí dịch vụ": "14.100.000",
+    "Phí cấm tải": "0",
+    "Phí chờ (tuyến IR)": "0",
+    "Phí bốc xếp": "0",
+    "Phí kiểm đếm": "0",
+    "Tổng phí dịch vụ": "19.212.345"
+  },
+  "trips": [
+    {
+      "code": "LT9DMFSN7YFHJ",
+      "date": "04/11",
+      "km": "67,53",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMS7UZ5B7H",
+      "date": "01/11",
+      "km": "75,80",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMX82WECKW",
+      "date": "01/11",
+      "km": "85,58",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM5TAUX4EA",
+      "date": "01/11",
+      "km": "61,48",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMRNRP5X5T",
+      "date": "01/11",
+      "km": "77,10",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM97V6762J",
+      "date": "02/11",
+      "km": "63,33",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMBBFNCSXF",
+      "date": "02/11",
+      "km": "66,00",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMNWZSYCFE",
+      "date": "02/11",
+      "km": "17,56",
+      "fee": "78.080 ₫"
+    },
+    {
+      "code": "LT9DM83DYS56T",
+      "date": "03/11",
+      "km": "86,28",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM6GHVDECE",
+      "date": "03/11",
+      "km": "73,23",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMWWC2HWHR",
+      "date": "03/11",
+      "km": "63,19",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMFAHW5ADC",
+      "date": "04/11",
+      "km": "86,28",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMD2K7X6JU",
+      "date": "08/11",
+      "km": "78,86",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMA4KFUFA2",
+      "date": "04/11",
+      "km": "75,93",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMWFCCBJZN",
+      "date": "05/11",
+      "km": "86,28",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM27CAG986",
+      "date": "05/11",
+      "km": "67,53",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMN4GE7A2C",
+      "date": "05/11",
+      "km": "68,05",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMWYBWWJ5G",
+      "date": "06/11",
+      "km": "76,12",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMXRHYV5XN",
+      "date": "06/11",
+      "km": "78,28",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMK82KXNPY",
+      "date": "06/11",
+      "km": "86,28",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMJPN3RSKC",
+      "date": "06/11",
+      "km": "67,53",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMD5FXETBU",
+      "date": "07/11",
+      "km": "86,28",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMD65CKAMV",
+      "date": "07/11",
+      "km": "67,53",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM5X9N8AFV",
+      "date": "07/11",
+      "km": "71,46",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMXATR6FPY",
+      "date": "11/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM67SH2BSZ",
+      "date": "08/11",
+      "km": "70,12",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMJTSA8CW3",
+      "date": "08/11",
+      "km": "62,26",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMPFUA88KD",
+      "date": "08/11",
+      "km": "64,73",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMEK8YV8BA",
+      "date": "09/11",
+      "km": "77,93",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM2KB8NR6Z",
+      "date": "09/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMTCRUFKCW",
+      "date": "09/11",
+      "km": "76,91",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMJJX3ZRWZ",
+      "date": "09/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMZPPP2GCN",
+      "date": "10/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM452DF5C6",
+      "date": "10/11",
+      "km": "66,70",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMTPN3BSBM",
+      "date": "10/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMJ2JVEC7G",
+      "date": "11/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMJYJHM7KU",
+      "date": "13/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM35UBURCC",
+      "date": "11/11",
+      "km": "65,08",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMKNF6RR9X",
+      "date": "11/11",
+      "km": "77,89",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMFPETCASF",
+      "date": "12/11",
+      "km": "73,61",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMMCDG7SFU",
+      "date": "12/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMDF8J5JXV",
+      "date": "12/11",
+      "km": "72,33",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMCWETB7F6",
+      "date": "12/11",
+      "km": "29,74",
+      "fee": "78.080 ₫"
+    },
+    {
+      "code": "LT9DMNUBUYF6E",
+      "date": "12/11",
+      "km": "75,66",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMS5NR9D4K",
+      "date": "13/11",
+      "km": "50,22",
+      "fee": "142.080 ₫"
+    },
+    {
+      "code": "LT9DMYE8BRBG5",
+      "date": "13/11",
+      "km": "68,91",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMFZJ2VTWA",
+      "date": "13/11",
+      "km": "79,85",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM5YEE25FX",
+      "date": "13/11",
+      "km": "73,61",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMFF2T2N7E",
+      "date": "17/11",
+      "km": "68,91",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMJFJSG57H",
+      "date": "14/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMKVWBKVBA",
+      "date": "14/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMMGPJB7VK",
+      "date": "15/11",
+      "km": "61,48",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM4MYU5ZKG",
+      "date": "15/11",
+      "km": "75,53",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMTWH95NZA",
+      "date": "15/11",
+      "km": "77,83",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMRN4YWN74",
+      "date": "15/11",
+      "km": "92,35",
+      "fee": "226.560 ₫"
+    },
+    {
+      "code": "LT9DMZ7GXGPZR",
+      "date": "16/11",
+      "km": "85,58",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMDFZNV2V4",
+      "date": "16/11",
+      "km": "85,58",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMAA5FC4NB",
+      "date": "16/11",
+      "km": "87,49",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM628A5U5H",
+      "date": "17/11",
+      "km": "85,58",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMS5F7EHZF",
+      "date": "17/11",
+      "km": "87,49",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMAU2CUDPB",
+      "date": "21/11",
+      "km": "66,70",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DME2MYD2VM",
+      "date": "17/11",
+      "km": "85,58",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMUET4FTHA",
+      "date": "18/11",
+      "km": "75,80",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM9YFF7XNJ",
+      "date": "18/11",
+      "km": "69,86",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMUZ9K3WC8",
+      "date": "18/11",
+      "km": "95,00",
+      "fee": "226.560 ₫"
+    },
+    {
+      "code": "LT9DMYTEZPU4W",
+      "date": "19/11",
+      "km": "67,47",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMTFKD4ECZ",
+      "date": "19/11",
+      "km": "76,63",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM6HSH7T6X",
+      "date": "19/11",
+      "km": "67,47",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM5ATPKN3Z",
+      "date": "19/11",
+      "km": "66,70",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM2RB22GZB",
+      "date": "20/11",
+      "km": "66,70",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMR52TRRUE",
+      "date": "20/11",
+      "km": "89,89",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMKTN2BK34",
+      "date": "21/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMC2ZN7UZB",
+      "date": "25/11",
+      "km": "68,05",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DME5VD3YGF",
+      "date": "21/11",
+      "km": "89,89",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMBK53YDVD",
+      "date": "21/11",
+      "km": "67,47",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMDGT5YNB8",
+      "date": "22/11",
+      "km": "34,44",
+      "fee": "113.920 ₫"
+    },
+    {
+      "code": "LT9DM6SMZ3NU2",
+      "date": "22/11",
+      "km": "68,49",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMR2K5JW3A",
+      "date": "22/11",
+      "km": "47,77",
+      "fee": "142.080 ₫"
+    },
+    {
+      "code": "LT9DMYHNBUGZE",
+      "date": "23/11",
+      "km": "66,70",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMDKSF6Z84",
+      "date": "23/11",
+      "km": "62,43",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMR5MMGKGN",
+      "date": "23/11",
+      "km": "75,35",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMMCRXRDW5",
+      "date": "25/11",
+      "km": "62,43",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMW7BVHSWE",
+      "date": "25/11",
+      "km": "75,35",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMJUCFVGFP",
+      "date": "25/11",
+      "km": "71,46",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMHGNMTJMJ",
+      "date": "29/11",
+      "km": "60,12",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DM7RZH98DH",
+      "date": "25/11",
+      "km": "65,08",
+      "fee": "176.640 ₫"
+    },
+    {
+      "code": "LT9DMVM3SVSBB",
+      "date": "26/11",
+      "km": "85,55",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DMGV6YVERC",
+      "date": "26/11",
+      "km": "75,35",
+      "fee": "198.400 ₫"
+    },
+    {
+      "code": "LT9DM73F3MK97",
+      "date": "29/11",
+      "km": "71,05",
+      "fee": "176.640 ₫"
+    }
+  ]
+}

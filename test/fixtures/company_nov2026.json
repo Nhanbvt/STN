@@ -1,0 +1,64 @@
+{
+  "note": "Dữ liệu tổng hợp (giả lập) theo đúng định dạng bảng Looker, không phải số thật.",
+  "month": "2026-11",
+  "trips": [
+    {
+      "code": "LT9DMS7UZ5B7H",
+      "date": "2026-11-01",
+      "km": 75.8,
+      "fee": 198400
+    },
+    {
+      "code": "LT9DM5TAUX4EA",
+      "date": "2026-11-01",
+      "km": 61.48,
+      "fee": 176640
+    },
+    {
+      "code": "LT9DMNWZSYCFE",
+      "date": "2026-11-02",
+      "km": 17.56,
+      "fee": 78080
+    },
+    {
+      "code": "LT9DMRN4YWN74",
+      "date": "2026-11-15",
+      "km": 92.35,
+      "fee": 226560
+    },
+    {
+      "code": "LT9DMDGT5YNB8",
+      "date": "2026-11-22",
+      "km": 34.44,
+      "fee": 113920
+    },
+    {
+      "code": "LT9DM73F3MK97",
+      "date": "2026-11-29",
+      "km": 71.05,
+      "fee": 176640
+    },
+    {
+      "code": "LT9DMHGNMTJMJ",
+      "date": "2026-11-29",
+      "km": 60.12,
+      "fee": 176640
+    }
+  ],
+  "totals": {
+    "ngayCong": 27,
+    "phiHocViec": 0,
+    "luongCoBan": 4800000,
+    "tangCa": 312345.67,
+    "phatTre": 0,
+    "phiDichVu": 14100000,
+    "phiCamTai": 0,
+    "phiCho": 0,
+    "phiBocXep": 0,
+    "phiKiemDem": 0,
+    "tongPhiDichVu": 14100000,
+    "tongCong": 19212345
+  },
+  "footer": "1 - 7 / 89",
+  "body": "Mã trip\tNgày\tKilomet\tPhí trip\nLT9DMS7UZ5B7H 01/11 75,80 km 198.400\nLT9DM5TAUX4EA 01/11 61,48 km 176.640\nLT9DMNWZSYCFE 02/11 17,56 km 78.080\nLT9DMRN4YWN74 15/11 92,35 km 226.560\nLT9DMDGT5YNB8 22/11 34,44 km 113.920\nLT9DM73F3MK97 29/11 71,05 km 176.640\nLT9DMHGNMTJMJ 29/11 60,12 km 176.640\n1 - 7 / 89\nNgày công 27\nPhí học việc 0\nLương cơ bản 4.800.000\nTăng ca 312.345,67\nPhạt trễ 0\nPhí dịch vụ 14.100.000\nPhí cấm tải (nằm tải) 0\nPhí chờ (tuyến IR) 0\nPhí bốc xếp 0\nPhí kiểm đếm 0\nTổng phí dịch vụ 14.100.000\nTổng cộng 19.212.345"
+}

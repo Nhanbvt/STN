@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'spx_parser.dart';
 import 'db.dart';
+import 'doi_chieu.dart';
 
 const _ch = MethodChannel('com.trungnhan.so_thu_nhap/spx');
 const _ev = EventChannel('com.trungnhan.so_thu_nhap/spx_events');
@@ -169,13 +170,25 @@ Future<int> ingestSpxText(String text, {String? lastCode}) async {
   if (text.trim().isEmpty) return 0;
   if (isMissionDetail(text)) {
     final d = parseSpxMissionDetail(text);
-    if (d != null) await DB.upgradePendingFromDetail(d, code: lastCode);
+    if (d != null) {
+      await DB.upgradePendingFromDetail(d, code: lastCode);
+      // Đối chiếu SPX: gắn ngày "Đã giao hàng" vào thẻ đã quét; chuyến chờ cùng mã lấy ngày hoàn thành.
+      try {
+        final code = await DB.applyDetailToScans(d, lastCode: lastCode);
+        final p = code == null ? null : await DB.pendingByCode(code);
+        if (p != null && p.id != null && p.status == 'pending' && d.deliveredDate != null && p.date != d.deliveredDate) {
+          await DB.updatePending(p.copyWith(date: d.deliveredDate));
+        }
+      } catch (_) {}
+    }
     return 0;
   }
   var added = 0;
   final codes = <String>[];
+  final seenAt = DateTime.now().toIso8601String();
   for (final t in parseSpxScreen(text)) {
     codes.add(t.code);
+    try { await DB.upsertSpxScan(SpxScan.fromParsed(t, seenAt: seenAt)); } catch (_) {}
     if (await DB.addPendingTrip(t)) added++;
   }
   if (codes.isNotEmpty) {

@@ -44,3 +44,5 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 test/fixtures/*.json
+!test/fixtures/company_nov2026.json
+!test/fixtures/live_nov2026_extract.json

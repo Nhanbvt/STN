@@ -1,0 +1,519 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'db.dart';
+import 'doi_chieu.dart';
+import 'spx_capture.dart';
+import 'spx_parser.dart';
+import 'spx_pending.dart';
+
+const _kRed = Color(0xFFD32F2F);
+const _kBg = Color(0xFFF5F5F5);
+const _kGreen = Color(0xFF2E7D32);
+const _kBlue = Color(0xFF1565C0);
+const _kAmber = Color(0xFFE65100);
+
+String _ym(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
+String _dm(String ymd) {
+  final p = normYmd(ymd).split('-');
+  return p.length == 3 ? '${p[2]}/${p[1]}' : ymd;
+}
+
+/// Nguồn dữ liệu cho màn Đối chiếu (thay được trong test).
+class DoiChieuSource {
+  Future<List<SpxScan>> scans() => DB.spxScans();
+  Future<List<Trip>> trips() => DB.trips();
+  Future<List<DateFix>> fixes() => DB.dateFixes();
+  Future<int> ingest() => ingestSpxCaptures();
+  Future<DateFix?> fixDate(int tripId, String newDate, String code) => DB.fixTripDate(tripId, newDate, code: code);
+  Future<bool> undo(int fixId) => DB.undoDateFix(fixId);
+  Future<bool> addPending(SpxScan s) => DB.addPendingFromScan(s);
+}
+
+class DoiChieuPage extends StatefulWidget {
+  final DoiChieuSource? source;
+  final String? vehicle;
+  final DateTime? initialMonth;
+  final DateTime Function()? now;
+  const DoiChieuPage({super.key, this.source, this.vehicle, this.initialMonth, this.now});
+  @override
+  State<DoiChieuPage> createState() => _DoiChieuPageState();
+}
+
+class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver {
+  late final DoiChieuSource _src = widget.source ?? DoiChieuSource();
+  late DateTime _month;
+  List<SpxScan> _scans = [];
+  List<Trip> _trips = [];
+  List<DateFix> _fixes = [];
+  DoiChieuResult? _r;
+  bool _loading = true, _busy = false;
+  StreamSubscription? _sub;
+
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    final n = widget.initialMonth ?? _now;
+    _month = DateTime(n.year, n.month);
+    WidgetsBinding.instance.addObserver(this);
+    _sub = SpxCapture.instance.events.listen((e) {
+      if (e == 'captures' && mounted) _reload(ingest: true);
+    });
+    _reload(ingest: widget.source == null);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Quay lại từ app Tài xế: đọc ngay các thẻ vừa cuộn.
+    if (state == AppLifecycleState.resumed && mounted) _reload(ingest: true);
+  }
+
+  Future<void> _reload({bool ingest = false}) async {
+    if (ingest) {
+      try { await _src.ingest(); } catch (_) {}
+    }
+    _scans = await _src.scans();
+    _trips = await _src.trips();
+    _fixes = await _src.fixes();
+    _r = doiChieu(_ym(_month), _scans, _trips, fixes: _fixes);
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  Future<void> _rescan() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final before = _r?.scanned.length ?? 0;
+    await _reload(ingest: true);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final after = _r?.scanned.length ?? 0;
+    _snack(after > before ? 'Đã đọc thêm ${after - before} chuyến' : 'Không có thẻ mới. Mở tab Đã giao hàng trên app Tài xế và cuộn tiếp.');
+  }
+
+  void _shiftMonth(int d) {
+    setState(() => _month = DateTime(_month.year, _month.month + d));
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _r;
+    final empty = r == null || r.scanned.isEmpty;
+    return Scaffold(
+      backgroundColor: _kBg,
+      appBar: AppBar(
+        backgroundColor: _kRed,
+        foregroundColor: Colors.white,
+        title: const Text('Đối chiếu SPX', style: TextStyle(fontWeight: FontWeight.w800)),
+        actions: [
+          if (!empty) IconButton(tooltip: 'Cách quét', onPressed: _showGuide, icon: const Icon(Icons.help_outline)),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: () => _reload(ingest: true),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+                children: empty ? _emptyBody() : _resultBody(r),
+              ),
+            ),
+    );
+  }
+
+  Widget _monthBar({required bool showLabel}) {
+    final r = _r;
+    String caption = 'Chưa có lần quét tháng này';
+    if (r != null && r.scanned.isNotEmpty) {
+      final last = (r.scanned.map((e) => e.seenAt).where((e) => e.isNotEmpty).toList()..sort());
+      final t = last.isEmpty ? null : DateTime.tryParse(last.last);
+      caption = t == null ? 'có thể quét lại' : 'Quét lúc ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} ${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}  ·  có thể quét lại';
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (showLabel)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 6),
+          child: Text('Tháng đối chiếu', style: TextStyle(fontSize: 12, color: Colors.black54, fontWeight: FontWeight.w600)),
+        ),
+      Container(
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+        child: Row(children: [
+          IconButton(key: const ValueKey('dc-prev'), onPressed: () => _shiftMonth(-1), icon: Icon(Icons.chevron_left, color: Colors.grey.shade700)),
+          Expanded(
+            child: Column(children: [
+              Text('Tháng ${_month.month}/${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: _kRed)),
+              Text(caption, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.2)),
+            ]),
+          ),
+          IconButton(key: const ValueKey('dc-next'), onPressed: () => _shiftMonth(1), icon: Icon(Icons.chevron_right, color: Colors.grey.shade700)),
+        ]),
+      ),
+    ]);
+  }
+
+  List<Widget> _emptyBody() => [
+        _monthBar(showLabel: true),
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
+            child: Column(children: [
+              Icon(Icons.compare_arrows, size: 36, color: Colors.grey.shade500),
+              const SizedBox(height: 8),
+              Text('Chưa quét chuyến nào tháng ${_month.month}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 6),
+              Text('Mở app Tài xế, cuộn tab Đã giao hàng. STN tự đọc từng thẻ và so với sổ.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700, height: 1.35)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _guideCard(),
+        const SizedBox(height: 8),
+        _dateRuleCard(),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 46,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            onPressed: _busy ? null : _rescan,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            label: const Text('Quét lại', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 15)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text('Sau khi cuộn xong, quay lại đây. App tự đối chiếu với sổ theo từng tháng.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+      ];
+
+  Widget _guideCard() {
+    Widget step(int n, String t) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            CircleAvatar(radius: 11, backgroundColor: _kRed, child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))),
+            const SizedBox(width: 10),
+            Expanded(child: Text(t, style: const TextStyle(fontSize: 13.5, height: 1.35))),
+          ]),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Cách quét tab Đã giao hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          step(1, 'Mở app Tài xế (SPX).'),
+          step(2, 'Vào Line Haul, chọn tab Đã giao hàng.'),
+          step(3, 'Cuộn hết danh sách chuyến trong tháng. STN tự đọc mã trip, ngày, nơi đi, nơi đến.'),
+          step(4, 'Khi cần ngày chuẩn, bấm vào chuyến và mở Thông tin nhiệm vụ. App đọc dòng “Đã giao hàng”.'),
+        ]),
+      ),
+    );
+  }
+
+  Widget _dateRuleCard() => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: const Color(0xFFFFEBEE), borderRadius: BorderRadius.circular(12)),
+        child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.event_available, color: _kRed, size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Ngày chuẩn là ngày “Đã giao hàng”, không phải ngày trên thẻ.\n\n'
+              'Ví dụ: chuyến chạy 29/11 nhưng hoàn thành 14:40 ngày 30/11 thì tính vào 30/11. '
+              'Nếu chưa mở chi tiết, app dùng ngày trên thẻ (qua đêm thì cộng một ngày) và gắn nhãn chưa xác nhận.',
+              style: TextStyle(fontSize: 12.5, height: 1.35),
+            ),
+          ),
+        ]),
+      );
+
+  void _showGuide() {
+    showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [_guideCard(), const SizedBox(height: 8), _dateRuleCard()])),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('ĐÓNG'))],
+      ),
+    );
+  }
+
+  List<Widget> _resultBody(DoiChieuResult r) {
+    final need = r.canXem;
+    final pct = r.scanned.isEmpty ? 0.0 : r.khop.length / r.scanned.length;
+    return [
+      _monthBar(showLabel: false),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.black87)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Đã quét ${r.scanned.length} chuyến tháng ${_month.month}, từ ${_dm(r.fromDate!)} đến ${_dm(r.toDate!)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, height: 1.3)),
+          const SizedBox(height: 10),
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: pct, minHeight: 10, color: _kGreen, backgroundColor: const Color(0xFFE0E0E0))),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Text('${r.khop.length} chuyến khớp với sổ', style: const TextStyle(color: _kGreen, fontWeight: FontWeight.w700, fontSize: 13))),
+            if (need > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFFFFF3E0), borderRadius: BorderRadius.circular(11)),
+                child: Text('$need cần xem', style: const TextStyle(color: _kAmber, fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 46,
+        child: FilledButton.icon(
+          key: const ValueKey('dc-rescan'),
+          style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+          onPressed: _busy ? null : _rescan,
+          icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.refresh, color: Colors.white),
+          label: const Text('Quét lại', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 15)),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text('Mở tab Đã giao hàng trên app Tài xế và cuộn hết danh sách. STN đọc thêm thẻ mới, kể cả ngày chuẩn nếu anh mở Thông tin nhiệm vụ.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.35)),
+      const SizedBox(height: 12),
+      _group('Thiếu trong sổ', r.thieu.length, _kRed, const Color(0xFFFFEBEE), Icons.add_circle_outline, [for (final s in r.thieu) _thieuCard(s)]),
+      _group('Sai ngày', r.saiNgay.length + r.fixed.length, _kAmber, const Color(0xFFFFF3E0), Icons.event_busy, [
+        for (final f in r.fixed) _fixedCard(f),
+        for (final p in r.saiNgay) _saiCard(p),
+      ]),
+      _group('Sổ có, SPX chưa thấy', r.soChuaThay.length, _kBlue, const Color(0xFFE3F2FD), Icons.swipe_vertical, [for (final t in r.soChuaThay) _soCard(t)]),
+      if (r.soChuaThay.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: const Color(0xFFE3F2FD), borderRadius: BorderRadius.circular(10)),
+          child: const Text('Có thể anh chưa cuộn tới. Mở tab Đã giao hàng và cuộn tiếp, rồi bấm Quét lại.', style: TextStyle(fontSize: 12, height: 1.35)),
+        ),
+      _group('Khớp', r.khop.length, _kGreen, const Color(0xFFE8F5E9), Icons.check_circle, [for (final p in r.khop) _khopLine(p)]),
+      const SizedBox(height: 6),
+      Text('Nút Thêm đưa chuyến vào Chuyến chờ để anh chọn giá rồi lưu, với mã trip, ngày chuẩn và hành trình lấy từ thẻ SPX.', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600, height: 1.35)),
+    ];
+  }
+
+  Widget _group(String title, int n, Color color, Color bg, IconData icon, List<Widget> kids) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: PageStorageKey('dc-$title'),
+          initiallyExpanded: title != 'Khớp' && n > 0 && n <= 10,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.only(bottom: 4),
+          backgroundColor: bg,
+          collapsedBackgroundColor: bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: color.withValues(alpha: .25))),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: color.withValues(alpha: .25))),
+          leading: Icon(icon, color: color),
+          title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 26),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
+              alignment: Alignment.center,
+              child: Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+            ),
+            Icon(Icons.expand_more, color: color),
+          ]),
+          children: kids.isEmpty ? [const SizedBox(height: 4)] : kids,
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(String t, {Color color = _kRed}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+        child: Text(t, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
+      );
+
+  Widget _badge(String t, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(8)),
+        child: Text(t, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
+      );
+
+  String _doneText(SpxScan s) => s.confirmed
+      ? 'Đã giao hàng ${s.doneTime == null || s.doneTime!.isEmpty ? '' : '${s.doneTime} '}${_dm(s.doneDate!)}'
+      : 'Ngày trên thẻ ${_dm(s.cardDate)}${s.effectiveDate != s.cardDate ? ' (qua đêm → ${_dm(s.effectiveDate)})' : ''} · chưa xác nhận';
+
+  Widget _card({required Widget child, Color border = const Color(0xFFE0E0E0)}) => Card(
+        margin: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: border)),
+        child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 10, 10), child: child),
+      );
+
+  Widget _thieuCard(SpxScan s) {
+    return _card(
+      border: const Color(0xFFFFCDD2),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [_chip(_dm(s.effectiveDate)), const SizedBox(width: 6), Expanded(child: Text(s.code, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)))]),
+            const SizedBox(height: 4),
+            Text(s.routeText, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 2),
+            Text(_doneText(s), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          ]),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _kRed, visualDensity: VisualDensity.compact),
+          onPressed: () => _add(s),
+          child: const Text('Thêm'),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _add(SpxScan s) async {
+    final ok = await _src.addPending(s);
+    if (!mounted) return;
+    if (!ok) {
+      _snack('Mã ${s.code} đã có trong sổ');
+      await _reload();
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PendingTripsPage(vehicle: widget.vehicle)));
+    await _reload();
+  }
+
+  Widget _saiCard(DoiChieuPair p) {
+    final s = p.scan, t = p.trip;
+    final eff = s.effectiveDate;
+    return _card(
+      border: const Color(0xFFFFE0B2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          _chip('${_dm(t.date)} > ${_dm(eff)}', color: _kAmber),
+          const SizedBox(width: 6),
+          Expanded(child: Text(s.code, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+          if (!s.confirmed) _badge('Chưa xác nhận', _kAmber),
+        ]),
+        const SizedBox(height: 4),
+        Text(_doneText(s), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: Column(children: [
+            Text('Ngày trong sổ', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+            Text(_dm(t.date), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ])),
+          Icon(Icons.arrow_forward, color: Colors.grey.shade500, size: 18),
+          Expanded(child: Column(children: [
+            Text(s.confirmed ? 'SPX (ngày chuẩn)' : 'Thẻ SPX', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+            Text('${_dm(eff)}${s.confirmed && (s.doneTime ?? '').isNotEmpty ? ' · ${s.doneTime}' : ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: _kRed)),
+          ])),
+        ]),
+        if (!s.confirmed) ...[
+          const SizedBox(height: 6),
+          const Text('Chưa mở Thông tin nhiệm vụ — ngày lấy từ thẻ. Bấm vào chuyến trên SPX để lấy ngày chuẩn.', style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: _kAmber)),
+        ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _kAmber, visualDensity: VisualDensity.compact),
+            onPressed: t.id == null ? null : () => _fix(p),
+            child: const Text('Sửa ngày'),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _fix(DoiChieuPair p) async {
+    final eff = p.scan.effectiveDate;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Sửa ngày trong sổ?'),
+        content: Text('${p.scan.code}\nĐổi ngày ${_dm(p.trip.date)} thành ${_dm(eff)}${p.scan.confirmed ? '' : ' (ngày lấy từ thẻ, chưa xác nhận)'}.\nCó thể Hoàn tác.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('HUỶ')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('SỬA NGÀY')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final f = await _src.fixDate(p.trip.id!, eff, p.scan.code);
+    await _reload();
+    if (mounted) _snack(f == null ? 'Không đổi được ngày' : 'Đã đổi ngày ${_dm(f.oldDate)} → ${_dm(f.newDate)}');
+  }
+
+  Widget _fixedCard(DoiChieuFixed x) {
+    final f = x.fix;
+    return _card(
+      border: const Color(0xFFA5D6A7),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          _chip(_dm(f.newDate)),
+          const SizedBox(width: 6),
+          Expanded(child: Text(f.code, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+          _badge('Đã sửa', _kGreen),
+        ]),
+        if (x.scan != null) ...[
+          const SizedBox(height: 4),
+          Text(_doneText(x.scan!), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        ],
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: Column(children: [
+            Text('Sổ (trước khi sửa)', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+            Text(_dm(f.oldDate), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ])),
+          Icon(Icons.arrow_forward, color: Colors.grey.shade500, size: 18),
+          Expanded(child: Column(children: [
+            Text('Sổ bây giờ', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+            Text(_dm(f.newDate), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: _kRed)),
+          ])),
+        ]),
+        const SizedBox(height: 4),
+        Text('Đã đổi ngày trong sổ thành ${_dm(f.newDate)}. Có thể Hoàn tác.', style: const TextStyle(fontSize: 12, color: _kGreen, fontWeight: FontWeight.w700)),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(foregroundColor: _kGreen, visualDensity: VisualDensity.compact),
+            onPressed: f.id == null ? null : () => _undo(f),
+            child: const Text('Hoàn tác'),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _undo(DateFix f) async {
+    final ok = await _src.undo(f.id!);
+    await _reload();
+    if (mounted) _snack(ok ? 'Đã trả lại ngày ${_dm(f.oldDate)}' : 'Chuyến đã đổi tay sau đó, giữ nguyên ngày hiện tại');
+  }
+
+  Widget _soCard(Trip t) => _card(
+        border: const Color(0xFFBBDEFB),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [_chip(_dm(t.date), color: _kBlue), const SizedBox(width: 6), Expanded(child: Text(tripCodeOf(t.note) ?? t.note, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)))]),
+          const SizedBox(height: 4),
+          Text('${t.fromText} > ${t.toText}', style: const TextStyle(fontSize: 13.5)),
+        ]),
+      );
+
+  Widget _khopLine(DoiChieuPair p) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+        child: Row(children: [
+          SizedBox(width: 46, child: Text(_dm(p.scan.effectiveDate), style: const TextStyle(fontWeight: FontWeight.w700, color: _kGreen))),
+          Expanded(child: Text(p.scan.code, style: const TextStyle(fontSize: 13))),
+          if (!p.scan.confirmed) Text('theo thẻ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        ]),
+      );
+}

@@ -40,7 +40,7 @@ void main() {
     await old.close();
 
     await DB.init();
-    expect(await DB.db.getVersion(), 9);
+    expect(await DB.db.getVersion(), 11);
     expect(await DB.get('name'), 'Tài xế');
     expect(await DB.get('driver_id'), '12345');
     expect(await DB.holidayOverrides(), {'2026-11-24': true});
