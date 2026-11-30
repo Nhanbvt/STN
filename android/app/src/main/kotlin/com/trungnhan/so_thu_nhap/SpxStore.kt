@@ -33,6 +33,39 @@ class SpxStore(ctx: Context) {
         p.edit().putString("queue", arr.toString()).apply()
     }
 
+    fun knownCodes(): MutableSet<String> {
+        val arr = JSONArray(p.getString("known_codes", "[]"))
+        val s = HashSet<String>()
+        for (i in 0 until arr.length()) s.add(arr.optString(i).uppercase())
+        return s
+    }
+
+    fun addKnown(codes: Collection<String>) {
+        val s = knownCodes()
+        var changed = false
+        for (c in codes) {
+            val u = c.trim().uppercase()
+            if (u.isNotEmpty() && s.add(u)) changed = true
+        }
+        if (changed) {
+            val arr = JSONArray()
+            for (c in s) arr.put(c)
+            p.edit().putString("known_codes", arr.toString()).apply()
+        }
+    }
+
+    fun unknownOf(codes: Collection<String>): List<String> {
+        val known = knownCodes()
+        val out = ArrayList<String>()
+        val seen = HashSet<String>()
+        for (c in codes) {
+            val u = c.trim().uppercase()
+            if (u.isEmpty() || !seen.add(u) || u in known) continue
+            out.add(u)
+        }
+        return out
+    }
+
     fun takeQueue(): List<Map<String, String>> {
         val arr = JSONArray(p.getString("queue", "[]"))
         p.edit().putString("queue", "[]").apply()

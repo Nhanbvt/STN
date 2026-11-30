@@ -73,8 +73,11 @@ class SpxAccessibilityService : AccessibilityService() {
         lastAt = now
         store.enqueue(text, lastCode, pkg, label)
         if (isList) {
-            val n = countCodes(text)
-            if (n > 0) notifyNew(n)
+            val fresh = store.unknownOf(codesIn(text))
+            if (fresh.isNotEmpty()) {
+                store.addKnown(fresh)
+                notifyNew(fresh.size)
+            }
         }
         SpxBridge.emit("captures")
     }
@@ -125,11 +128,11 @@ class SpxAccessibilityService : AccessibilityService() {
         return last?.uppercase()
     }
 
-    private fun countCodes(text: String): Int {
+    private fun codesIn(text: String): List<String> {
         val m = CODE.matcher(text)
-        val s = HashSet<String>()
+        val s = LinkedHashSet<String>()
         while (m.find()) s.add(m.group()!!.uppercase())
-        return s.size
+        return s.toList()
     }
 
     private fun ensureChannel() {

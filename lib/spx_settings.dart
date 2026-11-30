@@ -121,6 +121,37 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
               const SizedBox(height: 12),
               Card(
                 elevation: 0.6,
+                color: pending > 0 ? const Color(0xFFFFEBEE) : Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                child: InkWell(
+                  key: const ValueKey('spx-pending-entry'),
+                  onTap: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const PendingTripsPage()));
+                    _refresh();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Row(children: [
+                      Icon(Icons.playlist_add_check, color: pending > 0 ? kRed : Colors.black54),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('Chuyến chờ ($pending)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: pending > 0 ? kRed : Colors.black87))),
+                      if (pending > 0)
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 22),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: const BoxDecoration(color: kRed, borderRadius: BorderRadius.all(Radius.circular(11))),
+                          alignment: Alignment.center,
+                          child: Text('$pending', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.chevron_right, color: pending > 0 ? kRed : Colors.black45),
+                    ]),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                elevation: 0.6,
                 color: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 child: const Padding(
@@ -164,16 +195,6 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
                       title: Text('Tắt bất cứ lúc nào', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                       subtitle: Text('Tắt trong Cài đặt Trợ năng là dừng đọc ngay.', style: TextStyle(fontSize: 12)),
                     ),
-                    if (pending > 0)
-                      ListTile(
-                        leading: const Icon(Icons.playlist_add_check, color: kRed),
-                        title: Text('$pending chuyến chờ xác nhận', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () async {
-                          await Navigator.push(context, MaterialPageRoute(builder: (_) => const PendingTripsPage()));
-                          _refresh();
-                        },
-                      ),
                   ]),
                 ),
               ),

@@ -26,7 +26,7 @@ void main() {
     await old.close();
 
     await DB.init();
-    expect(await DB.db.getVersion(), 8);
+    expect(await DB.db.getVersion(), 9);
     final ts = await DB.trips();
     expect(ts.length, 1);
     expect(ts.first.price, 450000);

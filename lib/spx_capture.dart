@@ -109,6 +109,15 @@ class SpxCapture {
       return null;
     }
   }
+
+  /// Đồng bộ danh sách mã đã biết sang native để service không báo lại.
+  Future<void> syncKnownCodes([List<String>? codes]) async {
+    if (!isAndroid) return;
+    try {
+      final all = codes ?? await DB.allKnownTripCodes();
+      await _ch.invokeMethod('syncKnownCodes', all);
+    } catch (_) {}
+  }
 }
 
 /// Đọc hàng chờ, phân tích, ghi bảng chuyến chờ. Trả về số chuyến mới.
@@ -128,6 +137,7 @@ Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
     added += n;
     remembered = tripCodeOf(text) ?? remembered;
   }
+  try { await SpxCapture.instance.syncKnownCodes(); } catch (_) {}
   return added;
 }
 
@@ -140,8 +150,14 @@ Future<int> ingestSpxText(String text, {String? lastCode}) async {
     return 0;
   }
   var added = 0;
+  final codes = <String>[];
   for (final t in parseSpxScreen(text)) {
+    codes.add(t.code);
     if (await DB.addPendingTrip(t)) added++;
+  }
+  if (codes.isNotEmpty) {
+    await DB.markCodesNotified(codes);
+    await SpxCapture.instance.syncKnownCodes();
   }
   return added;
 }

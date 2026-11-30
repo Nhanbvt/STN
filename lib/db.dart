@@ -54,7 +54,7 @@ class DB {
   static late Database db;
   static Future<void> init() async {
     // QUY TẮC: migration chỉ được THÊM (bảng/cột mới), không xoá dữ liệu người dùng.
-    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 8, onUpgrade: (d, o, n) async {
+    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 9, onUpgrade: (d, o, n) async {
       if (o < 2) await seedPrices(d, migrate: true);
       if (o < 3) { await d.execute(_hubSql); await dedupe(d); }
       if (o < 4) await d.execute(_phoneSql);
@@ -77,11 +77,13 @@ class DB {
       }
       if (o < 7) await d.execute(_holidaySql); // ngày lễ chỉnh tay (bảng mới, không đụng dữ liệu cũ)
       if (o < 8) await d.execute(_pendingSql); // chuyến chờ xác nhận từ SPX (bảng mới)
+      if (o < 9) { await d.execute(_notifiedSql); await seedNotifiedFromExisting(d); } // mã đã báo, không báo lại
     }, onCreate: (d, v) async {
       await d.execute(_hubSql);
       await d.execute(_phoneSql);
       await d.execute(_holidaySql);
       await d.execute(_pendingSql);
+      await d.execute(_notifiedSql);
       await d.execute('CREATE TABLE trips(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, route TEXT, from_pts TEXT, to_pts TEXT, band_id INTEGER, price INTEGER, note TEXT, vehicle TEXT)');
       await d.execute('CREATE TABLE bands(id INTEGER PRIMARY KEY AUTOINCREMENT, vehicle TEXT, route TEXT, label TEXT, base_price INTEGER, placeholder INTEGER)');
       await d.execute('CREATE TABLE fuel(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, liters REAL, km REAL)');
@@ -116,6 +118,28 @@ class DB {
   /// Ngày lễ chỉnh tay: is_holiday 1 = thêm, 0 = bỏ ngày lễ có sẵn.
   static const _holidaySql = 'CREATE TABLE IF NOT EXISTS holiday_overrides(date TEXT PRIMARY KEY, is_holiday INTEGER)';
   static const _pendingSql = 'CREATE TABLE IF NOT EXISTS pending_trips(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, date TEXT, dep_time TEXT, dep_place TEXT, arr_time TEXT, arr_place TEXT, stations TEXT, stops TEXT, raw_text TEXT, captured_at TEXT, status TEXT NOT NULL DEFAULT \'pending\')';
+  static const _notifiedSql = 'CREATE TABLE IF NOT EXISTS notified_trip_codes(code TEXT PRIMARY KEY, notified_at TEXT)';
+
+  /// Đánh dấu mã đã có trong sổ hoặc bảng chờ để không báo lại sau khi nâng bản.
+  static Future<void> seedNotifiedFromExisting(DatabaseExecutor d) async {
+    final now = DateTime.now().toIso8601String();
+    Future<void> add(String raw) async {
+      final c = (tripCodeOf(raw) ?? raw).trim().toUpperCase();
+      if (c.isEmpty || !c.startsWith('LT')) return;
+      await d.insert('notified_trip_codes', {'code': c, 'notified_at': now}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    try {
+      for (final r in await d.query('trips', columns: ['note'])) {
+        await add('${r['note'] ?? ''}');
+      }
+    } catch (_) {}
+    try {
+      for (final r in await d.query('pending_trips', columns: ['code'])) {
+        await add('${r['code'] ?? ''}');
+      }
+    } catch (_) {}
+  }
+
   static Future<Map<String, bool>> holidayOverrides() async => {for (final r in await db.query('holiday_overrides')) '${r['date']}': r['is_holiday'] == 1};
   /// [value] null = xoá ghi đè (về theo danh sách có sẵn).
   static Future<void> setHolidayOverride(String date, bool? value) async {
@@ -158,6 +182,67 @@ class DB {
       if ((tripCodeOf(n) ?? n).toUpperCase() == want) return true;
     }
     return false;
+  }
+
+  static String _normCode(String raw) {
+    final t = raw.trim();
+    if (t.isEmpty) return '';
+    return (tripCodeOf(t) ?? t).toUpperCase();
+  }
+
+  static Future<bool> isCodeNotified(String code) async {
+    final c = _normCode(code);
+    if (c.isEmpty) return false;
+    final r = await db.query('notified_trip_codes', where: 'UPPER(code)=?', whereArgs: [c], limit: 1);
+    return r.isNotEmpty;
+  }
+
+  /// Đã có trong sổ, bảng chờ (mọi trạng thái, kể cả bỏ qua), hoặc đã báo.
+  static Future<bool> isCodeKnown(String code) async {
+    final c = _normCode(code);
+    if (c.isEmpty) return false;
+    if (await codeExists(c)) return true;
+    if (await pendingByCode(c) != null) return true;
+    return isCodeNotified(c);
+  }
+
+  /// Các mã chưa từng thấy — chỉ những mã này mới được báo.
+  static Future<List<String>> codesToNotify(Iterable<String> codes) async {
+    final out = <String>[];
+    final seen = <String>{};
+    for (final raw in codes) {
+      final c = _normCode(raw);
+      if (c.isEmpty || !seen.add(c)) continue;
+      if (await isCodeKnown(c)) continue;
+      out.add(c);
+    }
+    return out;
+  }
+
+  static Future<void> markCodesNotified(Iterable<String> codes) async {
+    final now = DateTime.now().toIso8601String();
+    for (final raw in codes) {
+      final c = _normCode(raw);
+      if (c.isEmpty) continue;
+      await db.insert('notified_trip_codes', {'code': c, 'notified_at': now}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+  }
+
+  static Future<List<String>> allKnownTripCodes() async {
+    final s = <String>{};
+    for (final r in await db.query('trips', columns: ['note'])) {
+      final c = _normCode('${r['note'] ?? ''}');
+      if (c.isNotEmpty) s.add(c);
+    }
+    for (final r in await db.query('pending_trips', columns: ['code'])) {
+      final c = _normCode('${r['code'] ?? ''}');
+      if (c.isNotEmpty) s.add(c);
+    }
+    for (final r in await db.query('notified_trip_codes', columns: ['code'])) {
+      final c = '${r['code'] ?? ''}'.trim().toUpperCase();
+      if (c.isNotEmpty) s.add(c);
+    }
+    return s.toList();
   }
 
   static const _phoneSql = 'CREATE TABLE IF NOT EXISTS phones(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT, note TEXT, contacts TEXT)';
@@ -353,7 +438,7 @@ class DB {
 
   static Future<Map<String, dynamic>> exportAll() async => {
         'app': 'so_thu_nhap', 'version': 1,
-        for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips']) t: t == 'settings' ? await db.query(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : await db.query(t),
+        for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips', 'notified_trip_codes']) t: t == 'settings' ? await db.query(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : await db.query(t),
       };
   /// Nhận dạng file: định dạng của app này (có 'app') hoặc app Android cũ (trips có 'tripCode').
   static bool isOldFormat(Map<String, dynamic> d) => d['trips'] is List && (d['trips'] as List).isNotEmpty && (d['trips'] as List).first is Map && ((d['trips'] as List).first as Map).containsKey('tripCode');
@@ -417,7 +502,7 @@ class DB {
 
   static Future<void> importAll(Map<String, dynamic> data) async {
     await db.transaction((tx) async {
-      for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips']) {
+      for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips', 'notified_trip_codes']) {
         if (data[t] is! List) continue;
         final keep = t == 'settings';
         await (keep ? tx.delete(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : tx.delete(t));
@@ -428,6 +513,7 @@ class DB {
       }
       await dedupe(tx);
     });
+    await seedNotifiedFromExisting(db);
     await recomputeAll();
   }
 

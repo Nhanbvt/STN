@@ -68,6 +68,7 @@ void main() async {
   hideMoney.value = await DB.get('hide_money') == '1';
   await SpxCapture.instance.start();
   try { await ingestSpxCaptures(); } catch (_) {}
+  try { await SpxCapture.instance.syncKnownCodes(); } catch (_) {}
   try { await DB.seedHubs(); } catch (_) {}
   try { await DB.syncPhones(phoneSeed); } catch (_) {}
   syncHubData();
@@ -80,7 +81,24 @@ void main() async {
 }
 
 class Home extends StatefulWidget {
-  const Home({super.key});
+  const Home({
+    super.key,
+    this.debugSkipLoad = false,
+    this.debugPendingCount,
+    this.debugSpxEnabled,
+    this.debugName,
+    this.debugDriverId,
+    this.debugVehicle,
+    this.debugMonth,
+    this.debugTrips,
+  });
+  /// Dùng trong test/ảnh: không đọc DB, không gọi mạng.
+  final bool debugSkipLoad;
+  final int? debugPendingCount;
+  final bool? debugSpxEnabled;
+  final String? debugName, debugDriverId, debugVehicle;
+  final DateTime? debugMonth;
+  final List<Trip>? debugTrips;
   @override
   State<Home> createState() => _HomeState();
 }
@@ -103,17 +121,52 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Map<String, String> hubRegion = {};
   String q = '', name = '', driverId = '', vehicle = vehicles[0];
   int pendingCount = 0;
+  bool spxEnabled = false;
+
+  bool get _showSpxEntry => pendingCount > 0 || spxEnabled || widget.debugSpxEnabled == true || Platform.isAndroid;
 
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); uploadContacts(); hideMoney.addListener(_onHide); load(); SpxCapture.instance.events.listen((e) { if (e == 'pending' && mounted) { _openPending(); } else if (mounted) { load(); } }); WidgetsBinding.instance.addPostFrameCallback((_) { checkForUpdate(context, silent: true); _flushHubNotice(); _openPendingIfLaunched(); }); }
+  void initState() {
+    super.initState();
+    if (widget.debugSkipLoad) {
+      pendingCount = widget.debugPendingCount ?? 0;
+      spxEnabled = widget.debugSpxEnabled ?? false;
+      name = widget.debugName ?? '';
+      driverId = widget.debugDriverId ?? '';
+      vehicle = widget.debugVehicle ?? vehicles[0];
+      month = widget.debugMonth ?? month;
+      all = widget.debugTrips ?? const [];
+      return;
+    }
+    WidgetsBinding.instance.addObserver(this);
+    uploadContacts();
+    hideMoney.addListener(_onHide);
+    load();
+    SpxCapture.instance.events.listen((e) {
+      if (e == 'pending' && mounted) {
+        _openPending();
+      } else if (mounted) {
+        load();
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) { checkForUpdate(context, silent: true); _flushHubNotice(); _openPendingIfLaunched(); });
+  }
 
   Future<void> load() async {
+    if (widget.debugSkipLoad) {
+      pendingCount = widget.debugPendingCount ?? pendingCount;
+      spxEnabled = widget.debugSpxEnabled ?? spxEnabled;
+      if (mounted) setState(() {});
+      return;
+    }
     all = await DB.trips();
     hol = await DB.holidayOverrides();
     hubRegion = {for (final h in await DB.hubs()) '${h['name']}'.trim().toLowerCase(): '${h['region'] ?? ''}'};
     name = await DB.get('name'); driverId = await DB.get('driver_id'); vehicle = await DB.get('vehicle', vehicles[0]);
     try { await ingestSpxCaptures(); } catch (_) {}
-    pendingCount = await DB.pendingCount();
+    pendingCount = widget.debugPendingCount ?? await DB.pendingCount();
+    spxEnabled = widget.debugSpxEnabled ?? await SpxCapture.instance.isEnabled();
+    try { await SpxCapture.instance.syncKnownCodes(); } catch (_) {}
     if (mounted) setState(() {});
   }
 
@@ -145,7 +198,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   const PopupMenuItem(value: 'phone', child: Text('📞 Số ĐT Hub')),
                   const PopupMenuItem(value: 'ghep', child: Text('⚙️ Cài đặt ghép chuyến')),
                   const PopupMenuItem(value: 'bang', child: Text('💲 Bảng giá')),
-                  if (Platform.isAndroid) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
+                  if (_showSpxEntry) PopupMenuItem(value: 'pending', child: Text(pendingCount > 0 ? '📋 Chuyến chờ xác nhận ($pendingCount)' : '📋 Chuyến chờ xác nhận')),
+                  if (Platform.isAndroid || widget.debugSpxEnabled == true) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
                   const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
                   const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
                   const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
@@ -177,18 +231,28 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ]),
           ),
         ),
-        if (pendingCount > 0)
+        if (pendingCount > 0 || spxEnabled)
           Material(
-            color: const Color(0xFFFFEBEE),
+            key: const ValueKey('spx-pending-entry'),
+            color: pendingCount > 0 ? const Color(0xFFFFEBEE) : Colors.white,
             child: InkWell(
               onTap: _openPending,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(children: [
-                  const Icon(Icons.playlist_add_check, color: kRed),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text('$pendingCount chuyến chờ xác nhận', style: const TextStyle(fontWeight: FontWeight.w600, color: kRed))),
-                  const Icon(Icons.chevron_right, color: kRed),
+                  Icon(Icons.playlist_add_check, color: pendingCount > 0 ? kRed : Colors.black54),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Chuyến chờ ($pendingCount)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: pendingCount > 0 ? kRed : Colors.black87))),
+                  if (pendingCount > 0)
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 22),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: const BoxDecoration(color: kRed, borderRadius: BorderRadius.all(Radius.circular(11))),
+                      alignment: Alignment.center,
+                      child: Text('$pendingCount', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right, color: pendingCount > 0 ? kRed : Colors.black45),
                 ]),
               ),
             ),
@@ -269,6 +333,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       case 'hub': await Navigator.push(context, MaterialPageRoute(builder: (_) => const HubPage()));
       case 'ghep': await showDialog(context: context, builder: (_) => const GhepDialog());
       case 'bang': await Navigator.push(context, MaterialPageRoute(builder: (_) => const PricePage()));
+      case 'pending': await _openPending();
       case 'spx': await Navigator.push(context, MaterialPageRoute(builder: (_) => const SpxSettingsPage()));
       case 'export':
         final f = File('${(await getTemporaryDirectory()).path}/so_thu_nhap_${ymd(DateTime.now())}.json');
