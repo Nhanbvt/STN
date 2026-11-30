@@ -52,6 +52,9 @@ class _CheckTienPageState extends State<CheckTienPage> {
   DateTime get _now => widget.now?.call() ?? DateTime.now();
   DateTime get _currentMonth => DateTime(_now.year, _now.month);
   bool get _isCurrentMonth => _ym(_month) == _ym(_currentMonth);
+  /// Bảng lương chốt: không lọc theo tháng, app tự nhận tháng từ dữ liệu.
+  bool get _isChot => reportKindOf(_linkCtl.text) == CheckTienReportKind.chot;
+  bool get _canFetch => _isCurrentMonth || _isChot;
   CompanyReport? _report;
   CheckTienMatch? _match;
   Payroll? _payroll;
@@ -166,7 +169,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
       return;
     }
     await DB.set('check_tien_email', email);
-    if (!_isCurrentMonth) {
+    if (!_canFetch) {
       setState(() => _status = 'Trang công ty chỉ còn khoảng 30 ngày. Tháng này chỉ xem được bản đã lưu.');
       await _loadSnapshotForMonth();
       if (mounted) setState(() {});
@@ -185,9 +188,25 @@ class _CheckTienPageState extends State<CheckTienPage> {
         setState(() { _busy = false; _status = 'Không có dữ liệu cho email này. Kiểm tra lại email hoặc tháng lương.'; _report = report; });
         return;
       }
+      var note = '';
+      if (_isChot || report.dateOrder == 'mdy') {
+        final dm = reportDataMonth(report.trips);
+        if (dm != null) {
+          final p = dm.split('-');
+          final m = DateTime(int.parse(p[0]), int.parse(p[1]));
+          note = 'Bảng này là lương chốt tháng ${m.month}/${m.year}';
+          if (_ym(m) != _ym(_month)) {
+            note += ' (anh đang chọn tháng ${_month.month}/${_month.year}) · đã chuyển sang so tháng ${m.month}/${m.year}.';
+            _month = m;
+            _history = [];
+          } else {
+            note += '.';
+          }
+        }
+      }
       _report = report;
       await _recompute(report.trips, report.totals, persist: true);
-      if (mounted) setState(() { _busy = false; _status = ''; });
+      if (mounted) setState(() { _busy = false; _status = note; });
     } catch (e) {
       if (mounted) setState(() { _busy = false; _status = 'Không đọc được bảng công ty. Anh có thể mở trang để xem trực tiếp.'; });
     }
@@ -212,6 +231,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
           await ctl.runJavaScript(checkTienPrepareScript(email));
           prepared = true;
         }
+        await ctl.runJavaScript(kCheckTienNetPatchJs);
         final raw = await ctl.runJavaScriptReturningResult(kCheckTienExtractJs);
         final parsed = parseExtractResult(_unwrapJs(raw), _month);
         if (parsed == null) continue;
@@ -225,8 +245,17 @@ class _CheckTienPageState extends State<CheckTienPage> {
           lastAcc = n;
         }
         if (total != null && n >= total && n > 0) break;
-        if (n > 0 || (parsed.rawText ?? '').contains('Mã trip') || (parsed.rawText ?? '').contains('Ngày công')) {
-          await ctl.runJavaScript(kCheckTienScrollJs);
+        var atBottom = false;
+        if (n > 0 || (parsed.rawText ?? '').contains('Mã trip') || (parsed.rawText ?? '').contains('Mã chuyến') || (parsed.rawText ?? '').contains('Ngày công')) {
+          atBottom = scrollAtBottom(_unwrapJs(await ctl.runJavaScriptReturningResult(kCheckTienScrollJs)));
+        }
+        // Bảng chia trang (bảng lương chốt 100 dòng/trang): cuộn hết trang này mà chưa đủ tổng thì sang trang sau.
+        if (atBottom && stagnant >= 3 && total != null && n < total) {
+          final r = _unwrapJs(await ctl.runJavaScriptReturningResult(kCheckTienNextPageJs));
+          if (r.contains('next')) {
+            stagnant = 0;
+            await Future<void>.delayed(const Duration(milliseconds: 1200));
+          }
         }
         // chỉ dừng sớm khi không có footer tổng, đã cuộn mãi mà không thêm được mã
         if (stagnant >= 12 && n > 0 && (total == null || n >= total)) break;
@@ -250,6 +279,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
     final n = normalizeReportBase(_linkCtl.text);
     _linkCtl.text = n;
     await DB.set('check_tien_report_url', n);
+    if (mounted) setState(() {});
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu link báo cáo')));
   }
 
@@ -355,15 +385,15 @@ class _CheckTienPageState extends State<CheckTienPage> {
             const SizedBox(height: 12),
             _monthBar(),
             const SizedBox(height: 8),
-            Text('Trang công ty chỉ giữ khoảng 30 ngày gần nhất. Tháng đã kiểm tra được lưu trên máy.', style: TextStyle(fontSize: 11.5, height: 1.35, color: Colors.grey.shade700)),
+            Text(_isChot ? 'Bảng lương chốt: app tự nhận tháng theo dữ liệu trong bảng và so trip theo mã. Tháng đã kiểm tra được lưu trên máy.' : 'Trang công ty chỉ giữ khoảng 30 ngày gần nhất. Tháng đã kiểm tra được lưu trên máy.', style: TextStyle(fontSize: 11.5, height: 1.35, color: Colors.grey.shade700)),
             const SizedBox(height: 12),
             SizedBox(
               height: 44,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                 onPressed: _busy ? null : _check,
-                icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Icon(_isCurrentMonth ? Icons.fact_check : Icons.folder_open, color: Colors.white),
-                label: Text(_isCurrentMonth ? 'Kiểm tra' : 'Xem bản đã lưu', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Icon(_canFetch ? Icons.fact_check : Icons.folder_open, color: Colors.white),
+                label: Text(_canFetch ? 'Kiểm tra' : 'Xem bản đã lưu', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
               ),
             ),
             if (_status.isNotEmpty) ...[
@@ -434,7 +464,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
             child: Column(children: [
               Text('Tháng ${_month.month}/${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: _kRed)),
               Text(
-                _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Bản đã lưu trên máy' : 'Không có bản lưu'),
+                _isChot ? 'Bảng lương chốt · tự nhận tháng' : _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Bản đã lưu trên máy' : 'Không có bản lưu'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               ),

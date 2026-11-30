@@ -90,10 +90,10 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Vuốt danh sách chuyến lên, khung cam thu gọn thành thanh mỏng (tháng và tổng cộng), nhiều chỗ xem chuyến hơn
-            • Bấm thanh mỏng hoặc kéo về đầu danh sách là khung cam mở lại đầy đủ
-            • Nút kính lúp trên thanh mỏng: tìm chuyến theo mã trip, nơi đi, nơi đến, gõ không dấu cũng ra
-            • Mắt ẩn tiền áp dụng cả trên thanh mỏng
+            • Check tiền đọc được link bảng lương chốt mới của công ty, đọc đủ mọi chuyến (không còn sót dòng ở trang 2)
+            • Tự nhận tháng của bảng: bảng lương chốt tháng nào thì so tháng đó, có ghi rõ trên màn hình
+            • So trip theo mã như cũ; link cũ vẫn dùng bình thường
+            • Dán link có email người khác cũng được, app tự lọc theo email của anh
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true

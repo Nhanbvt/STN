@@ -65,6 +65,113 @@ const kCheckTienPrepareJs = r'''
 
 String checkTienPrepareScript(String email) => '$kCheckTienPrepareJs(${jsonEncode(email.trim().toLowerCase())})';
 
+/// Bảng Looker chia trang phía máy chủ và sắp theo cột không duy nhất → trang 2 có thể lặp dòng trang 1 và sót dòng khác.
+/// Vá XHR/fetch trong trang: truy vấn bảng xin từ dòng 1, tối đa 1000 dòng; đọc thẳng dòng chuyến từ JSON trả về vào window.__stnNet.
+/// Chạy lặp được (chỉ vá một lần mỗi trang).
+const kCheckTienNetPatchJs = r'''
+(function () {
+  if (window.__stnPg) return "ok";
+  window.__stnPg = 1;
+  window.__stnNet = window.__stnNet || { byCode: {}, total: 0 };
+  // Chỉ sửa truy vấn bảng (simple-table) đang xin < 1000 dòng; ô lọc email và bảng cũ (đã 1000 dòng) giữ nguyên.
+  function fixBody(b) {
+    if (typeof b !== "string" || b.indexOf("paginateInfo") < 0 || b.indexOf("simple-table") < 0) return b;
+    try {
+      var j = JSON.parse(b), changed = false, reqs = j.dataRequest || [];
+      for (var i = 0; i < reqs.length; i++) {
+        var rc = reqs[i].requestContext && reqs[i].requestContext.reportContext;
+        var pg = reqs[i].datasetSpec && reqs[i].datasetSpec.paginateInfo;
+        if (rc && rc.displayType === "simple-table" && pg && +pg.rowsCount < 1000) {
+          pg.startRow = 1; pg.rowsCount = 1000; changed = true;
+        }
+      }
+      return changed ? JSON.stringify(j) : b;
+    } catch (e) { return b; }
+  }
+  function colValues(col) {
+    for (var k in col) {
+      if (/Column$/.test(k) && col[k] && col[k].values) return { kind: k, values: col[k].values, nulls: col.nullIndex || [] };
+    }
+    return null;
+  }
+  function eat(text) {
+    try {
+      var t = String(text || "");
+      var i = t.indexOf("{");
+      if (i < 0 || t.indexOf("tableDataset") < 0) return;
+      var j = JSON.parse(t.slice(i));
+      var resps = j.dataResponse || [];
+      for (var a = 0; a < resps.length; a++) {
+        var subs = resps[a].dataSubset || [];
+        for (var b = 0; b < subs.length; b++) {
+          var ds = subs[b].dataset && subs[b].dataset.tableDataset;
+          if (!ds || !ds.column) continue;
+          var cols = [], n = 0;
+          for (var c = 0; c < ds.column.length; c++) {
+            var cv = colValues(ds.column[c]);
+            if (!cv) { cols.push(null); continue; }
+            var full = [], k2 = 0, nullSet = {};
+            for (var q = 0; q < cv.nulls.length; q++) nullSet[cv.nulls[q]] = 1;
+            var len = cv.values.length + cv.nulls.length;
+            for (var r = 0; r < len; r++) full.push(nullSet[r] ? null : cv.values[k2++]);
+            cv.full = full;
+            cols.push(cv);
+            if (len > n) n = len;
+          }
+          var codeCol = -1, dateCol = -1, nums = [];
+          for (var c2 = 0; c2 < cols.length; c2++) {
+            var cc = cols[c2];
+            if (!cc) continue;
+            var sample = null;
+            for (var r2 = 0; r2 < cc.full.length && sample === null; r2++) if (cc.full[r2] !== null && cc.full[r2] !== "") sample = cc.full[r2];
+            if (codeCol < 0 && /^LT[0-9][0-9A-Z]{10,}$/i.test(String(sample))) codeCol = c2;
+            else if (dateCol < 0 && (/date/i.test(cc.kind) || /^\d{4}-\d{2}-\d{2}$/.test(String(sample)))) dateCol = c2;
+            else if (sample !== null && isFinite(Number(sample))) nums.push(c2);
+          }
+          if (codeCol < 0 || !nums.length) continue;
+          var feeCol = nums[nums.length - 1], kmCol = nums.length >= 2 ? nums[0] : -1;
+          var by = window.__stnNet.byCode;
+          for (var r3 = 0; r3 < n; r3++) {
+            var code = cols[codeCol].full[r3];
+            if (!code) continue;
+            code = String(code).toUpperCase();
+            var fee = Number(cols[feeCol].full[r3]);
+            by[code] = {
+              code: code,
+              date: dateCol >= 0 && cols[dateCol].full[r3] ? String(cols[dateCol].full[r3]) : "",
+              km: kmCol >= 0 && cols[kmCol].full[r3] !== null ? Math.round(Number(cols[kmCol].full[r3]) * 100) / 100 : null,
+              fee: isFinite(fee) ? fee : 0
+            };
+          }
+          var tc = +ds.totalCount || 0;
+          if (tc > window.__stnNet.total) window.__stnNet.total = tc;
+        }
+      }
+    } catch (e) {}
+  }
+  try {
+    var os = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (b) {
+      var x = this;
+      try { x.addEventListener("load", function () { try { eat(x.responseText); } catch (e) {} }); } catch (e) {}
+      return os.call(this, fixBody(b));
+    };
+  } catch (e) {}
+  try {
+    if (window.fetch) {
+      var of = window.fetch;
+      window.fetch = function (u, o) {
+        if (o && typeof o.body === "string") o = Object.assign({}, o, { body: fixBody(o.body) });
+        var pr = of.call(this, u, o);
+        try { pr.then(function (res) { try { res.clone().text().then(eat, function () {}); } catch (e) {} }, function () {}); } catch (e) {}
+        return pr;
+      };
+    }
+  } catch (e) {}
+  return "patched";
+})()
+''';
+
 /// JS chạy trong WebView: thu thập dòng trip đang hiện + chân trang + bảng tổng.
 /// App gọi lặp và cuộn bảng cho đến khi số mã duy nhất = tổng ở chân trang (lấy footer lớn nhất, không lấy "1 - 1 / 1").
 const kCheckTienExtractJs = r'''
@@ -111,21 +218,36 @@ const kCheckTienExtractJs = r'''
       if (v) vals.push(v);
     }
     var code = null, date = "", km = "", fee = "";
+    // Số còn lại theo thứ tự cột: km trước, phí sau. Bảng cũ: "67,53" / "176.640 ₫"; bảng lương chốt: "66" / "176,640".
+    var nums = [];
     for (var k = 0; k < vals.length; k++) {
       var v2 = vals[k];
       if (/^LT[0-9][0-9A-Z]{10,}$/i.test(v2)) code = v2.toUpperCase();
       else if (/^\d{1,2}[/\-]\d{1,2}/.test(v2)) date = v2;
-      else if (/^\d{1,3}(?:[.,]\d{1,3})+$/.test(v2) && !km) km = v2;
-      else if (/\d/.test(v2) && (/\d{1,3}(?:\.\d{3})+/.test(v2) || /[₫đ]/.test(v2))) fee = v2;
+      else if (/[₫đ]/.test(v2) && /\d/.test(v2)) fee = v2;
+      else if (/^-?[\d.,]+$/.test(v2)) nums.push(v2);
+    }
+    if (fee) { if (nums.length) km = nums[0]; }
+    else if (nums.length >= 2) { km = nums[0]; fee = nums[nums.length - 1]; }
+    else if (nums.length === 1) {
+      if (/^\d{1,3}(?:[.,]\d{3})+$/.test(nums[0])) fee = nums[0]; else km = nums[0];
     }
     if (code) trips.push({ code: code, date: date, km: km, fee: fee });
+  }
+
+  // Dòng đọc thẳng từ dữ liệu mạng (kCheckTienNetPatchJs): đủ cả bảng dù trang hiển thị chỉ 100 dòng.
+  var net = window.__stnNet;
+  if (net && net.byCode) {
+    var nk = Object.keys(net.byCode);
+    for (var ni = 0; ni < nk.length; ni++) trips.push(net.byCode[nk[ni]]);
+    if (net.total && nk.length >= net.total) footer = considerFooter("1 - " + net.total + " / " + net.total, footer);
   }
 
   var totals = null;
   var wraps = document.querySelectorAll("table-wrapper, upgraded-table, .table");
   for (var w = 0; w < wraps.length; w++) {
     var tbl = wraps[w];
-    if (!/Ngày công/.test(txt(tbl))) continue;
+    if (!/Ngày công|Tổng thu nhập/.test(txt(tbl))) continue;
     var headers = [];
     var hs = tbl.querySelectorAll(".colName");
     if (!hs.length) hs = tbl.querySelectorAll(".headerCell");
@@ -174,7 +296,9 @@ const kCheckTienExtractJs = r'''
   }
 
   return JSON.stringify({
-    ready: /Mã trip|Phí trip|Phí dịch vụ|Ngày công/.test(body),
+    ready: /Mã trip|Mã chuyến|Phí trip|Phí dịch vụ|Ngày công/.test(body),
+    // Bảng lương chốt ghi ngày kiểu Tháng/Ngày/Năm.
+    dateOrder: /Tháng\s*\/\s*Ngày\s*\/\s*Năm/i.test(body) ? "mdy" : "",
     emptyHint: /không có dữ liệu|no data|0\s*trip|không tìm thấy/i.test(body),
     footer: footer,
     body: body,
@@ -184,6 +308,24 @@ const kCheckTienExtractJs = r'''
     scroll: scroller ? { top: scroller.scrollTop, h: scroller.scrollHeight, ch: scroller.clientHeight } : null,
     title: document.title || ""
   });
+})()
+''';
+
+/// Sang trang sau của bảng chuyến (bảng lương chốt chia 100 dòng/trang). Chọn thanh trang có tổng lớn nhất.
+const kCheckTienNextPageJs = r'''
+(function () {
+  function txt(el) { return (el && (el.innerText || el.textContent) || "").replace(/\u00a0/g, " ").trim(); }
+  var ctls = document.querySelectorAll(".pageControl");
+  var best = null, bestTotal = -1, bestEnd = 0;
+  for (var i = 0; i < ctls.length; i++) {
+    var m = txt(ctls[i]).match(/(\d+)\s*[-–]\s*(\d+)\s*\/\s*(\d+)/);
+    if (m && +m[3] > bestTotal) { best = ctls[i]; bestTotal = +m[3]; bestEnd = +m[2]; }
+  }
+  if (!best || bestEnd >= bestTotal) return "end";
+  var fwd = best.querySelector(".pageForward");
+  if (!fwd || /disabled/.test(fwd.className)) return "end";
+  fwd.click();
+  return "next";
 })()
 ''';
 
@@ -213,7 +355,8 @@ double? parseVnNumber(String raw) {
   s = s.replaceAll(RegExp(r'[^0-9.,\-]'), '');
   if (s.isEmpty) return null;
   if (s.contains('.') && s.contains(',')) {
-    s = s.replaceAll('.', '').replaceAll(',', '.');
+    // Dấu đứng sau cùng là dấu thập phân: "408.461,54" (VN) hoặc "26,472,273.85" (bảng lương chốt).
+    s = s.lastIndexOf('.') > s.lastIndexOf(',') ? s.replaceAll(',', '') : s.replaceAll('.', '').replaceAll(',', '.');
   } else if (s.contains(',') && !s.contains('.')) {
     final parts = s.split(',');
     if (parts.length == 2 && parts[1].length <= 2) {
@@ -233,11 +376,20 @@ double? parseVnNumber(String raw) {
 }
 
 /// dd/MM hoặc dd/MM/yyyy → yyyy-MM-dd (năm lấy từ tháng đang kiểm tra nếu thiếu).
-String? parseCompanyDate(String raw, DateTime month) {
+/// [mdy] = bảng lương chốt ghi Tháng/Ngày/Năm (09/01/2026 là 1/9).
+String? parseCompanyDate(String raw, DateTime month, {bool mdy = false}) {
+  final iso = RegExp(r'^\s*(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(raw);
+  if (iso != null) {
+    final mo = int.parse(iso.group(2)!), d = int.parse(iso.group(3)!);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return '${iso.group(1)}-${mo.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
+  }
   final m = RegExp(r'(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{2,4}))?').firstMatch(raw.trim());
   if (m == null) return null;
-  final d = int.parse(m.group(1)!);
-  final mo = int.parse(m.group(2)!);
+  final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+  final d = mdy ? b : a;
+  final mo = mdy ? a : b;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   var y = m.group(3) == null ? month.year : int.parse(m.group(3)!);
   if (y < 100) y += 2000;
   return '${y.toString().padLeft(4, '0')}-${mo.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
@@ -259,11 +411,11 @@ List<CompanyTrip> parseCompanyTripsFromText(String body, DateTime month) {
   return by.values.toList();
 }
 
-CompanyTrip? companyTripFromExtract(Map m, DateTime month) {
+CompanyTrip? companyTripFromExtract(Map m, DateTime month, {bool mdy = false}) {
   final code = '${m['code'] ?? ''}'.trim().toUpperCase();
   if (!RegExp(r'^LT[0-9][0-9A-Z]{10,}').hasMatch(code)) return null;
   final dateRaw = '${m['date'] ?? ''}';
-  final date = parseCompanyDate(dateRaw, month) ?? (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dateRaw) ? dateRaw : '${month.year}-${month.month.toString().padLeft(2, '0')}-01');
+  final date = parseCompanyDate(dateRaw, month, mdy: mdy) ?? (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dateRaw) ? dateRaw : '${month.year}-${month.month.toString().padLeft(2, '0')}-01');
   final km = m['km'] is num ? (m['km'] as num).toDouble() : parseVnNumber('${m['km'] ?? ''}');
   final fee = m['fee'] is num ? (m['fee'] as num).toDouble() : (parseVnNumber('${m['fee'] ?? ''}') ?? 0);
   return CompanyTrip(code: code, date: date, km: km, fee: fee);
@@ -286,9 +438,15 @@ double? _lookupLabel(Map m, List<String> labels, {bool excludeTongPrefix = false
 }
 
 CompanyTotals totalsFromLabelMap(Map m) {
-  final phiDv = _lookupLabel(m, ['Phí dịch vụ'], excludeTongPrefix: true);
-  final tongPhi = _lookupLabel(m, ['Tổng phí dịch vụ', 'Tổng cộng']);
-  final tong = _lookupLabel(m, ['Tổng cộng']) ?? tongPhi;
+  // Bảng lương chốt: phí chuyến nằm ở "Phí học việc"/"Tổng phí học việc" (nếu "Tổng phí chuyến đi" = 0), tổng là "Tổng thu nhập".
+  final chuyenDi = _lookupLabel(m, ['Tổng phí chuyến đi']);
+  final hocViecTong = _lookupLabel(m, ['Tổng phí học việc']);
+  final hocViec = _lookupLabel(m, ['Phí học việc']);
+  final isChot = _lookupLabel(m, ['Tổng thu nhập']) != null;
+  final chotPhi = !isChot ? null : ((chuyenDi != null && chuyenDi > 0) ? chuyenDi : (hocViecTong ?? hocViec));
+  final phiDv = _lookupLabel(m, ['Phí dịch vụ'], excludeTongPrefix: true) ?? chotPhi;
+  final tongPhi = _lookupLabel(m, ['Tổng phí dịch vụ', 'Tổng cộng']) ?? chotPhi;
+  final tong = _lookupLabel(m, ['Tổng cộng', 'Tổng thu nhập']) ?? tongPhi;
   return CompanyTotals(
     ngayCong: _lookupLabel(m, ['Ngày công']),
     phiHocViec: _lookupLabel(m, ['Phí học việc']),
@@ -298,7 +456,7 @@ CompanyTotals totalsFromLabelMap(Map m) {
     phiDichVu: phiDv,
     phiCamTai: _lookupLabel(m, ['Phí cấm tải (nằm tải)', 'Phí cấm tải', 'Phí nằm tải']),
     phiCho: _lookupLabel(m, ['Phí chờ (tuyến IR)', 'Phí chờ']),
-    phiBocXep: _lookupLabel(m, ['Phí bốc xếp']),
+    phiBocXep: _lookupLabel(m, ['Phí bốc xếp', 'Tổng phí bốc xếp']),
     phiKiemDem: _lookupLabel(m, ['Phí kiểm đếm']),
     tongPhiDichVu: tongPhi ?? phiDv,
     tongCong: tong,
@@ -472,6 +630,7 @@ CompanyReport mergeCompanyReports(CompanyReport acc, CompanyReport next) {
     totals: preferTotals(next.totals, acc.totals),
     footer: footer,
     rawText: (next.rawText != null && (next.rawText!.length >= (acc.rawText?.length ?? 0))) ? next.rawText : acc.rawText,
+    dateOrder: next.dateOrder.isNotEmpty ? next.dateOrder : acc.dateOrder,
   );
 }
 
@@ -490,17 +649,19 @@ CompanyReport? parseExtractResult(String jsonOrText, DateTime month) {
         totals = parseCompanyTotals('${m['body'] ?? ''}');
       }
       final trips = <CompanyTrip>[];
+      final mdy = m['dateOrder'] == 'mdy' || RegExp(r'Tháng\s*/\s*Ngày\s*/\s*Năm', caseSensitive: false).hasMatch('${m['body'] ?? ''}') ||
+          (m['trips'] is List && guessMdy([for (final e in m['trips'] as List) if (e is Map) '${e['date'] ?? ''}']));
       if (m['trips'] is List) {
         for (final e in (m['trips'] as List)) {
           if (e is Map) {
-            final t = companyTripFromExtract(Map<String, dynamic>.from(e), month);
+            final t = companyTripFromExtract(Map<String, dynamic>.from(e), month, mdy: mdy);
             if (t != null) trips.add(t);
           }
         }
       }
       if (trips.isEmpty) trips.addAll(parseCompanyTripsFromText('${m['body'] ?? s}', month));
       final footer = m['footer'] is Map ? '${(m['footer'] as Map)['text'] ?? ''}' : m['footer']?.toString();
-      return CompanyReport(trips: trips, totals: totals, footer: footer, rawText: '${m['body'] ?? ''}');
+      return CompanyReport(trips: trips, totals: totals, footer: footer, rawText: '${m['body'] ?? ''}', dateOrder: mdy ? 'mdy' : '');
     } catch (_) {
       return parseCompanyReport(s, month);
     }
@@ -515,4 +676,38 @@ int? footerTotal(String? footer, String body) {
     if (best == null || n > best) best = n;
   }
   return best;
+}
+
+/// Đoán thứ tự ngày từ dữ liệu: có ô thứ hai > 12 (và ô đầu ≤ 12) mà không ô đầu nào > 12 → Tháng/Ngày.
+bool guessMdy(List<String> dates) {
+  var firstOver = false, secondOver = false;
+  for (final d in dates) {
+    final m = RegExp(r'^\s*(\d{1,2})[/\-](\d{1,2})[/\-]\d{2,4}').firstMatch(d);
+    if (m == null) continue;
+    if (int.parse(m.group(1)!) > 12) firstOver = true;
+    if (int.parse(m.group(2)!) > 12) secondOver = true;
+  }
+  return secondOver && !firstOver;
+}
+
+/// Tháng (yyyy-MM) có nhiều chuyến nhất trong bảng công ty: bảng lương chốt không theo tháng đang chọn.
+String? reportDataMonth(List<CompanyTrip> trips) {
+  final c = <String, int>{};
+  for (final t in trips) {
+    if (t.date.length >= 7) c[t.date.substring(0, 7)] = (c[t.date.substring(0, 7)] ?? 0) + 1;
+  }
+  if (c.isEmpty) return null;
+  return (c.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+}
+
+/// Kết quả kCheckTienScrollJs: đã cuộn tới đáy bảng chưa.
+bool scrollAtBottom(String raw) {
+  try {
+    final m = jsonDecode(raw);
+    if (m is! Map) return false;
+    final top = (m['top'] as num).toDouble(), h = (m['h'] as num).toDouble(), ch = (m['ch'] as num).toDouble();
+    return top + ch >= h - 4;
+  } catch (_) {
+    return false;
+  }
 }

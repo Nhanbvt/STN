@@ -69,7 +69,9 @@ class CompanyReport {
   final CompanyTotals totals;
   final String? footer; // "1 - 89 / 89"
   final String? rawText;
-  const CompanyReport({required this.trips, required this.totals, this.footer, this.rawText});
+  /// 'mdy' khi bảng ghi ngày Tháng/Ngày/Năm (bảng lương chốt).
+  final String dateOrder;
+  const CompanyReport({required this.trips, required this.totals, this.footer, this.rawText, this.dateOrder = ''});
 }
 
 class CheckTienSnapshot {
