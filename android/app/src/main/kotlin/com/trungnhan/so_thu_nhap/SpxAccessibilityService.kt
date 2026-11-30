@@ -23,63 +23,73 @@ class SpxAccessibilityService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
-        store = SpxStore(this)
-        ensureChannel()
+        try { store = SpxStore(this) } catch (_: Exception) {}
+        try { ensureChannel() } catch (_: Exception) {}
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
-        if (pkg.startsWith("com.android.") || pkg.startsWith("android") || pkg.contains("systemui") || pkg.contains("launcher")) return
-        val label = labelOf(pkg)
-        val detected = store.detectedPackage
-        val candidate = isCandidate(pkg, label)
-        if (detected != null && pkg != detected && !candidate) return
+        try {
+            if (event == null) return
+            val pkg = event.packageName?.toString() ?: return
+            if (pkg == packageName) return
+            if (pkg.startsWith("com.android.") || pkg.startsWith("android") || pkg.contains("systemui") || pkg.contains("launcher")) return
+            val label = labelOf(pkg)
+            if (!this::store.isInitialized) {
+                try { store = SpxStore(this) } catch (_: Exception) { return }
+            }
+            val detected = store.detectedPackage
+            val candidate = isCandidate(pkg, label)
+            if (detected != null && pkg != detected && !candidate) return
 
-        pending?.let { handler.removeCallbacks(it) }
-        val evPkg = pkg
-        val evLabel = label
-        pending = Runnable { process(evPkg, evLabel) }
-        handler.postDelayed(pending!!, 800)
+            pending?.let { handler.removeCallbacks(it) }
+            val evPkg = pkg
+            val evLabel = label
+            pending = Runnable { process(evPkg, evLabel) }
+            handler.postDelayed(pending!!, 800)
+        } catch (_: Exception) {}
     }
 
     override fun onInterrupt() {}
 
     private fun process(pkg: String, label: String) {
-        val root = rootInActiveWindow ?: return
-        val text = try { flatten(root) } finally { try { root.recycle() } catch (_: Exception) {} }
-        if (text.isBlank()) return
-        val now = System.currentTimeMillis()
-        if (text == lastText && now - lastAt < 4000) return
-
-        val hasCode = CODE.matcher(text).find()
-        val isDetail = text.contains("Thông tin nhiệm vụ")
-        val isList = hasCode && (text.contains("Line Haul") || text.contains("Chuyến xe"))
-
-        // Nhận diện một lần: màn Line Haul (có mã + "Line Haul"/"Chuyến xe"), không phụ thuộc phiên bản.
-        if (store.detectedPackage == null && isList) {
-            store.detectedPackage = pkg
-            store.detectedLabel = if (label.isBlank()) "Tài xế" else label
-            SpxBridge.emit("status")
-        }
-        val detected = store.detectedPackage
-        if (detected != null && pkg != detected) return
-        if (detected == null && !isList) return
-
-        if (hasCode) lastCode = lastCodeIn(text) ?: lastCode
-        if (!isList && !isDetail) return
-        lastText = text
-        lastAt = now
-        store.enqueue(text, lastCode, pkg, label)
-        if (isList) {
-            val fresh = store.unknownOf(codesIn(text))
-            if (fresh.isNotEmpty()) {
-                store.addKnown(fresh)
-                notifyNew(fresh.size)
+        try {
+            if (!this::store.isInitialized) {
+                try { store = SpxStore(this) } catch (_: Exception) { return }
             }
-        }
-        SpxBridge.emit("captures")
+            val root = rootInActiveWindow ?: return
+            val text = try { flatten(root) } finally { try { root.recycle() } catch (_: Exception) {} }
+            if (text.isBlank()) return
+            val now = System.currentTimeMillis()
+            if (text == lastText && now - lastAt < 4000) return
+
+            val hasCode = CODE.matcher(text).find()
+            val isDetail = text.contains("Thông tin nhiệm vụ")
+            val isList = hasCode && (text.contains("Line Haul") || text.contains("Chuyến xe"))
+
+            // Nhận diện một lần: màn Line Haul (có mã + "Line Haul"/"Chuyến xe"), không phụ thuộc phiên bản.
+            if (store.detectedPackage == null && isList) {
+                store.detectedPackage = pkg
+                store.detectedLabel = if (label.isBlank()) "Tài xế" else label
+                try { SpxBridge.emit("status") } catch (_: Exception) {}
+            }
+            val detected = store.detectedPackage
+            if (detected != null && pkg != detected) return
+            if (detected == null && !isList) return
+
+            if (hasCode) lastCode = lastCodeIn(text) ?: lastCode
+            if (!isList && !isDetail) return
+            lastText = text
+            lastAt = now
+            store.enqueue(text, lastCode, pkg, label)
+            if (isList) {
+                val fresh = store.unknownOf(codesIn(text))
+                if (fresh.isNotEmpty()) {
+                    store.addKnown(fresh)
+                    try { notifyNew(fresh.size) } catch (_: Exception) {}
+                }
+            }
+            try { SpxBridge.emit("captures") } catch (_: Exception) {}
+        } catch (_: Exception) {}
     }
 
     // Thu thập cả nút nằm ngoài màn (danh sách ngang). Không lọc isVisibleToUser.

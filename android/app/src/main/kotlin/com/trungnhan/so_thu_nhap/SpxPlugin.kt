@@ -16,6 +16,7 @@ object SpxPlugin {
         val store = SpxStore(activity)
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.trungnhan.so_thu_nhap/spx")
             .setMethodCallHandler { call, result ->
+                try {
                 when (call.method) {
                     "isEnabled" -> result.success(isEnabled(activity))
                     "openAccessibilitySettings" -> {
@@ -59,6 +60,9 @@ object SpxPlugin {
                     }
                     else -> result.notImplemented()
                 }
+                } catch (_: Exception) {
+                    try { result.success(null) } catch (_: Exception) {}
+                }
             }
         EventChannel(engine.dartExecutor.binaryMessenger, "com.trungnhan.so_thu_nhap/spx_events")
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -74,10 +78,12 @@ object SpxPlugin {
     }
 
     private fun isEnabled(ctx: Context): Boolean {
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
-        val list = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK) ?: return false
-        val me = "${ctx.packageName}/${ctx.packageName}.SpxAccessibilityService"
-        return list.any { it.resolveName(ctx) == me || it.id.contains("SpxAccessibilityService") }
+        return try {
+            val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+            val list = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK) ?: return false
+            val me = "${ctx.packageName}/${ctx.packageName}.SpxAccessibilityService"
+            list.any { it.resolveName(ctx) == me || it.id.contains("SpxAccessibilityService") }
+        } catch (_: Exception) { false }
     }
 
     private fun AccessibilityServiceInfo.resolveName(ctx: Context): String {
