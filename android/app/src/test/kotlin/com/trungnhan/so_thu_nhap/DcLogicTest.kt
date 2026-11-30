@@ -78,4 +78,26 @@ BD A Mega SOC
         assertEquals(emptyList<String>(), DcLogic.autoPendingCodes(listOf("LT0DCTEST00099", "LT0DCTEST00222"), cards, "2026-11-30"))
         assertEquals(listOf("LT0DCTEST00099"), DcLogic.autoPendingCodes(listOf("LT0DCTEST00099"), listOf(c), "2026-11-30"))
     }
+
+    @Test fun scanProgressMessages() {
+        val s1 = linkedMapOf("LT0A" to "2026-11-29", "LT0B" to "2026-11-18")
+        val p1 = DcLogic.progress(s1, 2, null)
+        assertEquals("Đã đọc 2 chuyến (đến 18/11), kéo tiếp xuống", DcLogic.progressMessage(p1))
+        assertFalse(p1.done)
+        assertEquals("Trang này đã đọc rồi, kéo tiếp", DcLogic.progressMessage(DcLogic.progress(s1, 0, null)))
+        // Thấy thẻ tháng trước: đủ, chỉ đếm chuyến trong kỳ.
+        val s2 = s1 + mapOf("LT0C" to "2026-11-01", "LT0D" to "2026-10-31")
+        val p2 = DcLogic.progress(s2, 2, null)
+        assertTrue(p2.done)
+        assertEquals("Đủ rồi, 3 chuyến, mở Đối chiếu", DcLogic.progressMessage(p2))
+        // Đúng ngày 1: còn chuyến mới thì kéo tiếp; kéo không còn gì mới thì đủ.
+        val s3 = s1 + mapOf("LT0C" to "2026-11-01")
+        assertFalse(DcLogic.progress(s3, 1, null).done)
+        assertTrue(DcLogic.progress(s3, 0, null).done)
+        // Mốc anh chọn (đầu tháng 10) khi đang quét tháng 11.
+        assertEquals("2026-10-01", DcLogic.rangeStart("2026-11-29", "2026-10-01"))
+        assertEquals("2026-11-01", DcLogic.rangeStart("2026-11-29", "2026-08-01"))
+        assertEquals("2026-11-01", DcLogic.rangeStart("2026-11-29", "2026-12-01"))
+        assertEquals("2025-12-01", DcLogic.rangeStart("2026-01-05", "2025-12-01"))
+    }
 }

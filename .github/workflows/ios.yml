@@ -90,11 +90,10 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Đối chiếu SPX theo 3 bước: so mã trip trước, rồi đồng bộ ngày, rồi so tiền công ty
-            • So mã trip trước: mã có trong sổ là khớp, gợi ý mã gõ sai, báo chuyến trùng
-            • Chặn trùng trip 100%: một mã trip chỉ vào sổ một lần
-            • Sửa lỗi báo sai ngày khi cuộn tab Đã giao hàng; chuyến cũ không tự vào Chuyến chờ
-            • Đồng bộ ngày theo app tài xế (chấm công), có Hoàn tác, không đổi giá
+            • Quét tab Đã giao hàng có thông báo tiến độ: đã đọc bao nhiêu chuyến, tới ngày nào, kéo tiếp
+            • Rung nhẹ mỗi khi đọc được trang mới; báo "Đủ rồi" khi quét tới đầu tháng, bấm mở Đối chiếu
+            • Đối chiếu có 2 danh sách: Sổ có/Đã giao không có và ngược lại, kèm nơi đi → nơi đến và tiền
+            • Nút copy mã trip cạnh nút X để dò nhanh bên app Tài xế
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true

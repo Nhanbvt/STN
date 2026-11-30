@@ -139,4 +139,52 @@ object DcLogic {
         if (s.lechNgay > 0) tail += ", ${s.lechNgay} lệch ngày"
         return "Đối chiếu SPX: đã quét ${s.scanned} chuyến tháng $m, $tail"
     }
+
+    // ---------------- Tiến độ quét tab Đã giao hàng (một thông báo, cập nhật mỗi màn) ----------------
+
+    /** dd/MM từ yyyy-MM-dd. */
+    fun dm(ymd: String): String {
+        val p = ymd.split("-")
+        return if (p.size == 3) "${p[2]}/${p[1]}" else ymd
+    }
+
+    /**
+     * Mốc đầu kỳ: [chosen] (ngày đầu tháng anh đang xem ở màn Đối chiếu) nếu không sau chuyến mới nhất
+     * và không cũ hơn đầu tháng trước; không thì ngày 1 của tháng chuyến mới nhất.
+     */
+    fun rangeStart(newest: String?, chosen: String?): String? {
+        if (newest.isNullOrEmpty()) return chosen?.ifEmpty { null }
+        val own = newest.take(7) + "-01"
+        if (!chosen.isNullOrEmpty() && chosen <= newest && chosen >= prevMonthStart(newest)) return chosen
+        return own
+    }
+
+    private fun prevMonthStart(d: String): String {
+        return try {
+            val p = d.split("-").map { it.toInt() }
+            var y = p[0]; var m = p[1] - 1
+            if (m == 0) { m = 12; y -= 1 }
+            "%04d-%02d-01".format(y, m)
+        } catch (_: Exception) { d.take(7) + "-01" }
+    }
+
+    data class Progress(val total: Int, val inRange: Int, val fresh: Int, val oldest: String?, val newest: String?, val start: String?, val done: Boolean)
+
+    /** [session]: mã → ngày tính của các thẻ đọc được trong lượt quét này. [fresh]: số mã mới ở màn vừa đọc. */
+    fun progress(session: Map<String, String>, fresh: Int, chosenStart: String?): Progress {
+        val dates = session.values.filter { it.isNotEmpty() }.sorted()
+        val oldest = dates.firstOrNull()
+        val newest = dates.lastOrNull()
+        val start = rangeStart(newest, chosenStart)
+        // Đủ khi đã thấy thẻ trước mốc; hoặc đang ở đúng ngày mốc mà kéo tiếp không còn thẻ mới (hết ngày đầu kỳ / hết danh sách).
+        val done = start != null && oldest != null && (oldest < start || (oldest == start && fresh == 0))
+        val inRange = if (start == null) session.size else session.values.count { it.isEmpty() || it >= start }
+        return Progress(session.size, inRange, fresh, oldest, newest, start, done)
+    }
+
+    fun progressMessage(p: Progress): String = when {
+        p.done -> "Đủ rồi, ${p.inRange} chuyến, mở Đối chiếu"
+        p.fresh > 0 -> if (p.oldest != null) "Đã đọc ${p.total} chuyến (đến ${dm(p.oldest)}), kéo tiếp xuống" else "Đã đọc ${p.total} chuyến, kéo tiếp xuống"
+        else -> "Trang này đã đọc rồi, kéo tiếp"
+    }
 }

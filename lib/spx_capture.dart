@@ -126,10 +126,14 @@ class SpxCapture {
 
   /// Gửi sang native: mã → ngày trong sổ, mã → ngày "Đã giao hàng" đã biết,
   /// để thông báo Đối chiếu khi đang cuộn tab Đã giao hàng tính đúng số cần xem.
-  Future<void> syncDoiChieu() async {
+  /// [from]: ngày đầu kỳ đang xem (yyyy-MM-dd), để thông báo quét báo "Đủ rồi" khi cuộn tới.
+  Future<void> syncDoiChieu({String? from}) async {
     if (!isAndroid) return;
     try {
-      await _ch.invokeMethod('syncDoiChieu', doiChieuSyncPayload(await DB.trips(), await DB.spxScans()));
+      await _ch.invokeMethod('syncDoiChieu', <String, Object>{
+        ...doiChieuSyncPayload(await DB.trips(), await DB.spxScans()),
+        if (from != null && from.isNotEmpty) 'from': from,
+      });
     } catch (_) {}
   }
 

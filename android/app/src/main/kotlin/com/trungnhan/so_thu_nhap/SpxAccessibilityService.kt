@@ -8,6 +8,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.app.NotificationCompat
@@ -164,14 +166,22 @@ class SpxAccessibilityService : AccessibilityService() {
 
     private var dcPending: Runnable? = null
     private var dcLastText: String = ""
+    // Lượt quét hiện tại (trong bộ nhớ): mã → ngày tính. Nghỉ quá 10 phút thì tính lượt mới.
+    private val dcSession = LinkedHashMap<String, String>()
+    private var dcSessionAt: Long = 0
+    private var dcProgressText: String = ""
+    private var dcSummaryText: String = ""
 
-    // Cuộn tab Đã giao hàng: ghi thẻ, gom 2,5 giây sau lần cuộn cuối rồi cập nhật MỘT thông báo (không kêu lại).
+    // Cuộn tab Đã giao hàng: mỗi màn đọc được cập nhật NGAY một thông báo tiến độ (cùng id, không kêu lại),
+    // rung nhẹ khi màn có chuyến mới. Tóm tắt so sổ vẫn gom 2,5 giây sau lần cuộn cuối.
     private fun trackDoiChieu(text: String) {
         val t = today()
         val cards = DcLogic.parseCards(text, t)
         if (cards.isEmpty() || !DcLogic.looksDelivered(cards, t)) return
         val changed = store.recordDcCards(cards)
-        val month = DcLogic.monthOf(cards, store.dcDone()) ?: return
+        val done = store.dcDone()
+        try { trackProgress(cards, done) } catch (_: Exception) {}
+        val month = DcLogic.monthOf(cards, done) ?: return
         if (!changed && dcPending == null) return
         dcPending?.let { handler.removeCallbacks(it) }
         dcPending = Runnable {
@@ -181,7 +191,8 @@ class SpxAccessibilityService : AccessibilityService() {
                 val msg = DcLogic.message(s)
                 if (s.scanned > 0 && msg != dcLastText) {
                     dcLastText = msg
-                    notifyDoiChieu(msg)
+                    dcSummaryText = msg
+                    notifyDoiChieu()
                     try { SpxBridge.emit("doichieu_scan") } catch (_: Exception) {}
                 }
             } catch (_: Exception) {}
@@ -189,7 +200,44 @@ class SpxAccessibilityService : AccessibilityService() {
         handler.postDelayed(dcPending!!, 2500)
     }
 
-    private fun notifyDoiChieu(text: String) {
+    private fun trackProgress(cards: List<DcCard>, done: Map<String, String>) {
+        val now = System.currentTimeMillis()
+        if (now - dcSessionAt > 10 * 60 * 1000L) dcSession.clear()
+        dcSessionAt = now
+        var fresh = 0
+        val scans = store.dcScans()
+        for (c in cards) {
+            // Thẻ cắt mép không thấy ngày: lấy ngày đã lưu trước đó của mã này nếu có.
+            val stored = scans[c.code]
+            val card = if (c.cardDate.isEmpty() && stored != null) stored else c
+            val eff = DcLogic.effective(card, done[c.code])
+            val old = dcSession[c.code]
+            if (old == null) { fresh++; dcSession[c.code] = eff }
+            else if (old.isEmpty() && eff.isNotEmpty()) dcSession[c.code] = eff
+        }
+        val p = DcLogic.progress(dcSession, fresh, store.dcFrom)
+        val msg = DcLogic.progressMessage(p)
+        if (fresh > 0) vibrate()
+        if (msg != dcProgressText) {
+            dcProgressText = msg
+            notifyDoiChieu()
+        }
+    }
+
+    private fun vibrate() {
+        try {
+            val v = getSystemService(Vibrator::class.java) ?: return
+            if (!v.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+            else @Suppress("DEPRECATION") v.vibrate(60)
+        } catch (_: Exception) {}
+    }
+
+    // Một thông báo duy nhất (id 43): dòng chính là tiến độ quét, dòng mở rộng thêm tóm tắt so sổ.
+    private fun notifyDoiChieu() {
+        val title = dcProgressText.ifEmpty { dcSummaryText }
+        if (title.isEmpty()) return
+        val big = listOf(dcProgressText, dcSummaryText).filter { it.isNotEmpty() }.joinToString("\n") + "\nBấm để mở Đối chiếu SPX."
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_DOICHIEU, true)
@@ -198,9 +246,9 @@ class SpxAccessibilityService : AccessibilityService() {
         val pi = PendingIntent.getActivity(this, 2, intent, flags)
         val n = NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Sổ Thu Nhập")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$text. Bấm để mở Đối chiếu SPX."))
+            .setContentTitle("Sổ Thu Nhập · Đối chiếu SPX")
+            .setContentText(title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)

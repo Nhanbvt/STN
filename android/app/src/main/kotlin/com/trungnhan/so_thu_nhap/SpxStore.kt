@@ -197,6 +197,11 @@ class SpxStore(ctx: Context) {
     fun dcSo(): Map<String, String> = synchronized(dcLock) { strMap("dc_so") }
     fun dcDone(): Map<String, String> = synchronized(dcLock) { strMap("dc_done") }
 
+    /** Ngày đầu kỳ anh đang xem ở màn Đối chiếu (yyyy-MM-dd), để thông báo "Đủ rồi" khi cuộn tới. */
+    var dcFrom: String?
+        get() = try { safeGetString("dc_from", "").ifBlank { null } } catch (_: Exception) { null }
+        set(v) { try { p.edit().putString("dc_from", v ?: "").apply() } catch (_: Exception) {} }
+
     /** Flutter gửi sang: mã → ngày trong sổ, mã → ngày "Đã giao hàng" đã biết. */
     fun setDcSync(so: Map<String, String>, done: Map<String, String>) {
         synchronized(dcLock) {

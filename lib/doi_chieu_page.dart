@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'db.dart';
 import 'doi_chieu.dart';
 import 'spx_capture.dart';
@@ -56,6 +58,8 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
   List<TripSyncLog> _syncs = [];
   DoiChieuResult? _r;
   bool _loading = true, _busy = false;
+  /// Dòng thống kê anh đã dò xong (bấm X), chỉ ẩn trong lần mở màn này: bên|mã.
+  final Set<String> _hidden = {};
   StreamSubscription? _sub;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
@@ -95,7 +99,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     try { _syncs = await _src.syncs(); } catch (_) { _syncs = []; }
     _r = doiChieu(_ym(_month), _scans, _trips, fixes: _fixes);
     if (widget.source == null) {
-      try { await SpxCapture.instance.syncDoiChieu(); } catch (_) {}
+      try { await SpxCapture.instance.syncDoiChieu(from: '${_ym(_month)}-01'); } catch (_) {}
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -323,6 +327,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
             style: const TextStyle(fontSize: 12, height: 1.35),
           ),
         ),
+      ..._diffGroups(r),
       _step(2, 'Đồng bộ ngày', 'Chỉ sửa ngày theo app tài xế (chấm công). Giờ, nơi đi/đến tính sau.', done: r.saiNgay.isEmpty),
       if (proposeAll(r).isNotEmpty) ...[
         const SizedBox(height: 10),
@@ -767,4 +772,84 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           if (!p.scan.confirmed) Text('theo thẻ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
         ]),
       );
+
+  static final _money = NumberFormat('#,##0', 'vi_VN');
+
+  List<Widget> _diffGroups(DoiChieuResult r) {
+    final d = diffLists(r);
+    return [
+      _diffGroup('so', 'Sổ có, Đã giao không có', d.soCo, Colors.blueGrey, const Color(0xFFECEFF1), Icons.menu_book),
+      _diffGroup('dg', 'Đã giao có, Sổ không có', d.daGiaoCo, _kRed, const Color(0xFFFFF5F5), Icons.local_shipping),
+    ];
+  }
+
+  Widget _diffGroup(String side, String title, List<DiffRow> rows, Color color, Color bg, IconData icon) {
+    final visible = [for (final x in rows) if (!_hidden.contains('$side|${x.code}')) x];
+    final hidden = rows.length - visible.length;
+    return _group(title, rows.length, color, bg, icon, [
+      if (hidden > 0)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+          child: Row(children: [
+            Expanded(child: Text('Đã dò xong $hidden chuyến', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+            TextButton(
+              onPressed: () => setState(() => _hidden.removeWhere((k) => k.startsWith('$side|'))),
+              child: const Text('Hiện lại'),
+            ),
+          ]),
+        ),
+      for (final x in visible) _diffRow(side, x, color),
+    ]);
+  }
+
+  Widget _diffRow(String side, DiffRow x, Color color) {
+    final route = '${x.from.isEmpty ? '?' : x.from} → ${x.to.isEmpty ? '?' : x.to}';
+    return Card(
+      key: ValueKey('dc-diff-$side-${x.code}'),
+      margin: const EdgeInsets.fromLTRB(8, 3, 8, 3),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: color.withValues(alpha: .25))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                _chip(x.date.isEmpty ? '?' : _dm(x.date), color: color),
+                const SizedBox(width: 6),
+                Expanded(child: Text(x.code, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+              ]),
+              const SizedBox(height: 3),
+              Text(route, style: const TextStyle(fontSize: 13)),
+              Text(
+                [x.price == null ? 'Chưa có trong sổ' : '${_money.format(x.price)} đ', if (x.hint.isNotEmpty) x.hint].join(' · '),
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              ),
+            ]),
+          ),
+          IconButton(
+            key: ValueKey('dc-copy-$side-${x.code}'),
+            tooltip: 'Copy mã trip',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.copy, size: 20),
+            onPressed: x.code.isEmpty
+                ? null
+                : () async {
+                    await Clipboard.setData(ClipboardData(text: x.code));
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(SnackBar(content: Text('Đã copy ${x.code}'), duration: const Duration(milliseconds: 1200)));
+                  },
+          ),
+          IconButton(
+            key: ValueKey('dc-hide-$side-${x.code}'),
+            tooltip: 'Đã dò xong, ẩn',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close, size: 20, color: Colors.grey.shade600),
+            onPressed: () => setState(() => _hidden.add('$side|${x.code}')),
+          ),
+        ]),
+      ),
+    );
+  }
 }

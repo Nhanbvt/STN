@@ -58,6 +58,8 @@ object SpxPlugin {
                             return m
                         }
                         store.setDcSync(toMap(args?.get("so")), toMap(args?.get("done")))
+                        val from = args?.get("from")?.toString()
+                        if (!from.isNullOrBlank()) store.dcFrom = from
                         result.success(null)
                     }
                     "consumeLaunchAction" -> {

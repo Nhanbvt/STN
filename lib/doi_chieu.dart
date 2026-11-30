@@ -475,3 +475,52 @@ class TripSyncLog {
   final TripSync change;
   const TripSyncLog({required this.id, required this.tripId, required this.batch, required this.code, required this.syncedAt, required this.undone, required this.change});
 }
+
+/// Một dòng thống kê lệch giữa sổ và tab Đã giao hàng (để anh dò bằng mã trip).
+class DiffRow {
+  final String code, date, from, to;
+  /// Tiền trong sổ (null nếu chuyến chưa có trong sổ).
+  final int? price;
+  /// Ghi chú phụ, ví dụ mã gần giống bên kia.
+  final String hint;
+  const DiffRow({required this.code, required this.date, required this.from, required this.to, this.price, this.hint = ''});
+}
+
+/// Hai danh sách thống kê, so MÃ TRIP trước và chỉ trong khoảng đã quét (giống [doiChieu]):
+/// [soCo] = sổ có, Đã giao không có; [daGiaoCo] = Đã giao có, sổ không có.
+/// Mã có thể gõ sai được liệt kê ở cả hai bên, kèm mã gần giống để anh dò.
+class DiffLists {
+  final List<DiffRow> soCo, daGiaoCo;
+  const DiffLists(this.soCo, this.daGiaoCo);
+}
+
+DiffLists diffLists(DoiChieuResult r) {
+  DiffRow fromTrip(Trip t, {String hint = ''}) => DiffRow(
+        code: tripCodeOf(t.note) ?? '',
+        date: normYmd(t.date),
+        from: t.fromText,
+        to: t.toText,
+        price: t.price,
+        hint: hint,
+      );
+  DiffRow fromScan(SpxScan s, {String hint = ''}) => DiffRow(
+        code: s.code.toUpperCase(),
+        date: s.effectiveDate,
+        from: s.depPlace,
+        to: s.arrPlace,
+        hint: hint,
+      );
+  final soCo = <DiffRow>[
+    for (final t in r.soChuaThay) fromTrip(t),
+    for (final p in r.goSai) fromTrip(p.trip, hint: 'gần giống ${p.scan.code.toUpperCase()} bên Đã giao'),
+  ];
+  final daGiaoCo = <DiffRow>[
+    for (final s in r.thieu)
+      fromScan(s, hint: r.goiYKhongMa[s.code] == null ? '' : 'sổ có chuyến ${_dmY(r.goiYKhongMa[s.code]!.date)} chưa ghi mã'),
+    for (final p in r.goSai) fromScan(p.scan, hint: 'gần giống ${tripCodeOf(p.trip.note) ?? ''} trong sổ'),
+  ];
+  int by(DiffRow a, DiffRow b) => a.date == b.date ? a.code.compareTo(b.code) : a.date.compareTo(b.date);
+  soCo.sort(by);
+  daGiaoCo.sort(by);
+  return DiffLists(soCo, daGiaoCo);
+}
