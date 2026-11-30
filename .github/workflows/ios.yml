@@ -86,8 +86,9 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Tự lấy chuyến từ app SPX Tài xế (Android): bật ở menu "Tự lấy chuyến từ SPX", chuyến vào danh sách chờ, anh em chọn loại + giá rồi Lưu
-            • Hỗ trợ chuyến ghép điểm
+            • Chuyến chờ xác nhận: mở từ trang chủ/menu
+            • Chỉ báo khi có mã trip mới
+            • Hỗ trợ chuyến ghép 4–5 điểm
             • Dữ liệu cũ giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true
