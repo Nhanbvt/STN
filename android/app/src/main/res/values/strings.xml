@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spx_accessibility_description">Sổ Thu Nhập đọc chữ trên màn Line Haul của app SPX Tài xế để lấy mã chuyến, ngày, nơi đi, nơi đến và điểm ghép. Dữ liệu ở lại máy, không gửi đi đâu. Chuyến chỉ được lưu vào sổ khi bạn chọn giá và bấm Lưu.</string>
+</resources>

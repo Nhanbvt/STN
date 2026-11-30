@@ -1,0 +1,70 @@
+package com.trungnhan.so_thu_nhap
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+
+object SpxPlugin {
+    fun register(engine: FlutterEngine, activity: Activity) {
+        val store = SpxStore(activity)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "com.trungnhan.so_thu_nhap/spx")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isEnabled" -> result.success(isEnabled(activity))
+                    "openAccessibilitySettings" -> {
+                        activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        result.success(null)
+                    }
+                    "openAppInfo" -> {
+                        val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
+                        activity.startActivity(i)
+                        result.success(null)
+                    }
+                    "detectedPackage" -> result.success(store.detectedPackage)
+                    "detectedLabel" -> result.success(store.detectedLabel)
+                    "resetDetectedPackage" -> { store.resetPackage(); result.success(null) }
+                    "takeQueue" -> result.success(store.takeQueue())
+                    "consumeLaunchAction" -> {
+                        val a = if (activity.intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false) == true) {
+                            activity.intent.putExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false)
+                            "pending"
+                        } else SpxBridge.launchAction
+                        SpxBridge.launchAction = null
+                        result.success(a)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        EventChannel(engine.dartExecutor.binaryMessenger, "com.trungnhan.so_thu_nhap/spx_events")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(args: Any?, sink: EventChannel.EventSink?) { SpxBridge.sink = sink }
+                override fun onCancel(args: Any?) { SpxBridge.sink = null }
+            })
+    }
+
+    fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false) == true) {
+            SpxBridge.openPending()
+        }
+    }
+
+    private fun isEnabled(ctx: Context): Boolean {
+        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+        val list = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK) ?: return false
+        val me = "${ctx.packageName}/${ctx.packageName}.SpxAccessibilityService"
+        return list.any { it.resolveName(ctx) == me || it.id.contains("SpxAccessibilityService") }
+    }
+
+    private fun AccessibilityServiceInfo.resolveName(ctx: Context): String {
+        return try { resolveToServiceInfo(ctx) } catch (_: Exception) { id }
+    }
+
+    private fun AccessibilityServiceInfo.resolveToServiceInfo(ctx: Context): String = id
+}

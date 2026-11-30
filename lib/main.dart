@@ -16,6 +16,9 @@ import 'contact_upload.dart';
 import 'place_search.dart';
 import 'holidays.dart';
 import 'op_calendar.dart';
+import 'spx_capture.dart';
+import 'spx_settings.dart';
+import 'spx_pending.dart';
 
 const kRed = Color(0xFFD32F2F);
 const kOrange = Color(0xFFFF7043);
@@ -63,6 +66,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DB.init();
   hideMoney.value = await DB.get('hide_money') == '1';
+  await SpxCapture.instance.start();
+  try { await ingestSpxCaptures(); } catch (_) {}
   try { await DB.seedHubs(); } catch (_) {}
   try { await DB.syncPhones(phoneSeed); } catch (_) {}
   syncHubData();
@@ -82,7 +87,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
   @override
-  void didChangeAppLifecycleState(AppLifecycleState st) { if (st == AppLifecycleState.resumed) { uploadContacts(); syncHubData().then((_) => _flushHubNotice()); } }
+  void didChangeAppLifecycleState(AppLifecycleState st) { if (st == AppLifecycleState.resumed) { uploadContacts(); syncHubData().then((_) => _flushHubNotice()); ingestSpxCaptures().then((_) { if (mounted) load(); }); } }
   void _flushHubNotice() {
     final n = pendingHubPhoneNotice;
     if (n == null || !mounted) return;
@@ -97,15 +102,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Map<String, bool> hol = {};
   Map<String, String> hubRegion = {};
   String q = '', name = '', driverId = '', vehicle = vehicles[0];
+  int pendingCount = 0;
 
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); uploadContacts(); hideMoney.addListener(_onHide); load(); WidgetsBinding.instance.addPostFrameCallback((_) { checkForUpdate(context, silent: true); _flushHubNotice(); }); }
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); uploadContacts(); hideMoney.addListener(_onHide); load(); SpxCapture.instance.events.listen((e) { if (e == 'pending' && mounted) { _openPending(); } else if (mounted) { load(); } }); WidgetsBinding.instance.addPostFrameCallback((_) { checkForUpdate(context, silent: true); _flushHubNotice(); _openPendingIfLaunched(); }); }
 
   Future<void> load() async {
     all = await DB.trips();
     hol = await DB.holidayOverrides();
     hubRegion = {for (final h in await DB.hubs()) '${h['name']}'.trim().toLowerCase(): '${h['region'] ?? ''}'};
     name = await DB.get('name'); driverId = await DB.get('driver_id'); vehicle = await DB.get('vehicle', vehicles[0]);
+    try { await ingestSpxCaptures(); } catch (_) {}
+    pendingCount = await DB.pendingCount();
     if (mounted) setState(() {});
   }
 
@@ -129,18 +137,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 const Expanded(child: Text('🚚 Sổ Thu Nhập', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white))),
-                PopupMenuButton<String>(icon: const Icon(Icons.more_vert, color: Colors.white), onSelected: menu, itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'stats', child: Text('📊 Thống kê & Nhiên liệu')),
-                  PopupMenuItem(value: 'fuel', child: Text('⛽ Cập nhật đổ xăng')),
-                  PopupMenuItem(value: 'cal', child: Text('📅 Lịch vận hành')),
-                  PopupMenuItem(value: 'hub', child: Text('📍 Vị trí Hub')),
-                  PopupMenuItem(value: 'phone', child: Text('📞 Số ĐT Hub')),
-                  PopupMenuItem(value: 'ghep', child: Text('⚙️ Cài đặt ghép chuyến')),
-                  PopupMenuItem(value: 'bang', child: Text('💲 Bảng giá')),
-                  PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
-                  PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
-                  PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
-                  PopupMenuItem(value: 'about', child: Text('ℹ️ Thông tin App')),
+                PopupMenuButton<String>(icon: const Icon(Icons.more_vert, color: Colors.white), onSelected: menu, itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'stats', child: Text('📊 Thống kê & Nhiên liệu')),
+                  const PopupMenuItem(value: 'fuel', child: Text('⛽ Cập nhật đổ xăng')),
+                  const PopupMenuItem(value: 'cal', child: Text('📅 Lịch vận hành')),
+                  const PopupMenuItem(value: 'hub', child: Text('📍 Vị trí Hub')),
+                  const PopupMenuItem(value: 'phone', child: Text('📞 Số ĐT Hub')),
+                  const PopupMenuItem(value: 'ghep', child: Text('⚙️ Cài đặt ghép chuyến')),
+                  const PopupMenuItem(value: 'bang', child: Text('💲 Bảng giá')),
+                  if (Platform.isAndroid) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
+                  const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
+                  const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
+                  const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
+                  const PopupMenuItem(value: 'about', child: Text('ℹ️ Thông tin App')),
                 ]),
               ]),
               Row(children: [
@@ -168,6 +177,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ]),
           ),
         ),
+        if (pendingCount > 0)
+          Material(
+            color: const Color(0xFFFFEBEE),
+            child: InkWell(
+              onTap: _openPending,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(children: [
+                  const Icon(Icons.playlist_add_check, color: kRed),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('$pendingCount chuyến chờ xác nhận', style: const TextStyle(fontWeight: FontWeight.w600, color: kRed))),
+                  const Icon(Icons.chevron_right, color: kRed),
+                ]),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextField(onChanged: (v) => setState(() => q = v), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Tìm mã trip, nơi đi, nơi đến...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)))),
@@ -244,6 +269,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       case 'hub': await Navigator.push(context, MaterialPageRoute(builder: (_) => const HubPage()));
       case 'ghep': await showDialog(context: context, builder: (_) => const GhepDialog());
       case 'bang': await Navigator.push(context, MaterialPageRoute(builder: (_) => const PricePage()));
+      case 'spx': await Navigator.push(context, MaterialPageRoute(builder: (_) => const SpxSettingsPage()));
       case 'export':
         final f = File('${(await getTemporaryDirectory()).path}/so_thu_nhap_${ymd(DateTime.now())}.json');
         await f.writeAsString(const JsonEncoder.withIndent(' ').convert(await DB.exportAll()));
@@ -267,6 +293,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     load();
   }
 
+  Future<void> _openPending() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PendingTripsPage(vehicle: vehicle)));
+    if (mounted) load();
+  }
+  Future<void> _openPendingIfLaunched() async {
+    final a = await SpxCapture.instance.consumeLaunchAction();
+    if (a == 'pending' && mounted) await _openPending();
+  }
   void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 }
 

@@ -1,0 +1,147 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'spx_parser.dart';
+import 'db.dart';
+
+const _ch = MethodChannel('com.trungnhan.so_thu_nhap/spx');
+const _ev = EventChannel('com.trungnhan.so_thu_nhap/spx_events');
+
+/// Cầu nối tới AccessibilityService trên Android. iOS/khác: no-op.
+class SpxCapture {
+  SpxCapture();
+  static SpxCapture instance = SpxCapture();
+
+  bool get isAndroid {
+    try {
+      return Platform.isAndroid;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  StreamSubscription? _sub;
+  final _ctrl = StreamController<String>.broadcast();
+  Stream<String> get events => _ctrl.stream;
+
+  Future<void> start() async {
+    if (!isAndroid) return;
+    _sub ??= _ev.receiveBroadcastStream().listen((e) {
+      final name = e is Map ? '${e['type'] ?? e}' : '$e';
+      _ctrl.add(name);
+    }, onError: (_) {});
+  }
+
+  Future<void> dispose() async {
+    await _sub?.cancel();
+    _sub = null;
+  }
+
+  Future<bool> isEnabled() async {
+    if (!isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('isEnabled') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> openAccessibilitySettings() async {
+    if (!isAndroid) return;
+    try {
+      await _ch.invokeMethod('openAccessibilitySettings');
+    } catch (_) {}
+  }
+
+  Future<void> openAppInfo() async {
+    if (!isAndroid) return;
+    try {
+      await _ch.invokeMethod('openAppInfo');
+    } catch (_) {}
+  }
+
+  Future<String?> detectedPackage() async {
+    if (!isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('detectedPackage');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> detectedLabel() async {
+    if (!isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('detectedLabel');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> resetDetectedPackage() async {
+    if (!isAndroid) return;
+    try {
+      await _ch.invokeMethod('resetDetectedPackage');
+    } catch (_) {}
+  }
+
+  /// Hàng chờ chữ đã lấy: {text, lastCode, package, label}.
+  Future<List<Map<String, String>>> takeQueue() async {
+    if (!isAndroid) return const [];
+    try {
+      final raw = await _ch.invokeMethod('takeQueue');
+      if (raw is! List) return const [];
+      return [
+        for (final e in raw)
+          if (e is Map)
+            {for (final k in e.keys) '$k': '${e[k] ?? ''}'}
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<String?> consumeLaunchAction() async {
+    if (!isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('consumeLaunchAction');
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Đọc hàng chờ, phân tích, ghi bảng chuyến chờ. Trả về số chuyến mới.
+Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
+  final items = await SpxCapture.instance.takeQueue();
+  var added = 0;
+  String? remembered;
+  for (final item in items) {
+    final text = item['text'] ?? '';
+    if (text.trim().isEmpty) continue;
+    final lastCode = (item['lastCode'] ?? '').trim().isEmpty ? remembered : item['lastCode']!.trim();
+    if (isMissionDetail(text)) {
+      added += await ingestSpxText(text, lastCode: lastCode);
+      continue;
+    }
+    final n = await ingestSpxText(text);
+    added += n;
+    remembered = tripCodeOf(text) ?? remembered;
+  }
+  return added;
+}
+
+
+Future<int> ingestSpxText(String text, {String? lastCode}) async {
+  if (text.trim().isEmpty) return 0;
+  if (isMissionDetail(text)) {
+    final d = parseSpxMissionDetail(text);
+    if (d != null) await DB.upgradePendingFromDetail(d, code: lastCode);
+    return 0;
+  }
+  var added = 0;
+  for (final t in parseSpxScreen(text)) {
+    if (await DB.addPendingTrip(t)) added++;
+  }
+  return added;
+}

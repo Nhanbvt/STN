@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'contacts.dart';
@@ -5,6 +6,7 @@ import 'hub_seed.dart';
 import 'hub_seed_vung.dart';
 import 'hub_region.dart';
 import 'price_table.dart';
+import 'spx_parser.dart';
 export 'payroll.dart';
 
 const vehicles = ['Xe Van < 1 Tấn', 'Xe Tải 2 Tấn', 'Xe Tải 5 Tấn', 'Xe Tải 8 Tấn'];
@@ -52,7 +54,7 @@ class DB {
   static late Database db;
   static Future<void> init() async {
     // QUY TẮC: migration chỉ được THÊM (bảng/cột mới), không xoá dữ liệu người dùng.
-    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 7, onUpgrade: (d, o, n) async {
+    db = await openDatabase(p.join(await getDatabasesPath(), 'so_thu_nhap.db'), version: 8, onUpgrade: (d, o, n) async {
       if (o < 2) await seedPrices(d, migrate: true);
       if (o < 3) { await d.execute(_hubSql); await dedupe(d); }
       if (o < 4) await d.execute(_phoneSql);
@@ -74,10 +76,12 @@ class DB {
         }
       }
       if (o < 7) await d.execute(_holidaySql); // ngày lễ chỉnh tay (bảng mới, không đụng dữ liệu cũ)
+      if (o < 8) await d.execute(_pendingSql); // chuyến chờ xác nhận từ SPX (bảng mới)
     }, onCreate: (d, v) async {
       await d.execute(_hubSql);
       await d.execute(_phoneSql);
       await d.execute(_holidaySql);
+      await d.execute(_pendingSql);
       await d.execute('CREATE TABLE trips(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, route TEXT, from_pts TEXT, to_pts TEXT, band_id INTEGER, price INTEGER, note TEXT, vehicle TEXT)');
       await d.execute('CREATE TABLE bands(id INTEGER PRIMARY KEY AUTOINCREMENT, vehicle TEXT, route TEXT, label TEXT, base_price INTEGER, placeholder INTEGER)');
       await d.execute('CREATE TABLE fuel(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, liters REAL, km REAL)');
@@ -111,6 +115,7 @@ class DB {
   static bool _needRecompute = false;
   /// Ngày lễ chỉnh tay: is_holiday 1 = thêm, 0 = bỏ ngày lễ có sẵn.
   static const _holidaySql = 'CREATE TABLE IF NOT EXISTS holiday_overrides(date TEXT PRIMARY KEY, is_holiday INTEGER)';
+  static const _pendingSql = 'CREATE TABLE IF NOT EXISTS pending_trips(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, date TEXT, dep_time TEXT, dep_place TEXT, arr_time TEXT, arr_place TEXT, stations TEXT, stops TEXT, raw_text TEXT, captured_at TEXT, status TEXT NOT NULL DEFAULT \'pending\')';
   static Future<Map<String, bool>> holidayOverrides() async => {for (final r in await db.query('holiday_overrides')) '${r['date']}': r['is_holiday'] == 1};
   /// [value] null = xoá ghi đè (về theo danh sách có sẵn).
   static Future<void> setHolidayOverride(String date, bool? value) async {
@@ -141,11 +146,18 @@ class DB {
     return (nt, nf);
   }
 
-  /// Mã trip đã tồn tại ở chuyến khác?
+  /// Mã trip đã tồn tại ở chuyến khác? Khớp mã LT… cả khi ghi chú kèm giờ (vd. "LT0QBT545OZZ2 · 10:00–12:20").
   static Future<bool> codeExists(String code, {int? exceptId}) async {
-    if (code.trim().isEmpty) return false;
-    final r = await db.rawQuery('SELECT id FROM trips WHERE UPPER(TRIM(note))=? AND id IS NOT ?', [code.trim().toUpperCase(), exceptId]);
-    return r.isNotEmpty;
+    final raw = code.trim();
+    if (raw.isEmpty) return false;
+    final want = (tripCodeOf(raw) ?? raw).toUpperCase();
+    final r = await db.rawQuery('SELECT note FROM trips WHERE id IS NOT ?', [exceptId]);
+    for (final row in r) {
+      final n = '${row['note'] ?? ''}'.trim();
+      if (n.isEmpty) continue;
+      if ((tripCodeOf(n) ?? n).toUpperCase() == want) return true;
+    }
+    return false;
   }
 
   static const _phoneSql = 'CREATE TABLE IF NOT EXISTS phones(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT, note TEXT, contacts TEXT)';
@@ -341,7 +353,7 @@ class DB {
 
   static Future<Map<String, dynamic>> exportAll() async => {
         'app': 'so_thu_nhap', 'version': 1,
-        for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides']) t: t == 'settings' ? await db.query(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : await db.query(t),
+        for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips']) t: t == 'settings' ? await db.query(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : await db.query(t),
       };
   /// Nhận dạng file: định dạng của app này (có 'app') hoặc app Android cũ (trips có 'tripCode').
   static bool isOldFormat(Map<String, dynamic> d) => d['trips'] is List && (d['trips'] as List).isNotEmpty && (d['trips'] as List).first is Map && ((d['trips'] as List).first as Map).containsKey('tripCode');
@@ -405,7 +417,7 @@ class DB {
 
   static Future<void> importAll(Map<String, dynamic> data) async {
     await db.transaction((tx) async {
-      for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides']) {
+      for (final t in ['trips', 'bands', 'fuel', 'places', 'settings', 'hubs', 'phones', 'holiday_overrides', 'pending_trips']) {
         if (data[t] is! List) continue;
         final keep = t == 'settings';
         await (keep ? tx.delete(t, where: "k NOT LIKE 'admin_%' AND k != 'hub_data_applied'") : tx.delete(t));
@@ -429,8 +441,196 @@ class DB {
       await db.insert('bands', {'vehicle': '${r['vehicle']}'.trim(), 'route': '${r['route']}'.trim(), 'label': '${r['label']}'.trim(), 'base_price': price, 'placeholder': 0});
       n++;
     }
+
     await recomputeAll();
     return n;
+  }
+
+  static PendingTrip pendingFrom(Map m) => PendingTrip(
+        id: m['id'] as int?,
+        code: '${m['code']}',
+        date: '${m['date'] ?? ''}',
+        depTime: '${m['dep_time'] ?? ''}',
+        depPlace: '${m['dep_place'] ?? ''}',
+        arrTime: '${m['arr_time'] ?? ''}',
+        arrPlace: '${m['arr_place'] ?? ''}',
+        stations: '${m['stations'] ?? ''}',
+        stops: PendingTrip.decodeStops('${m['stops'] ?? ''}'),
+        rawText: '${m['raw_text'] ?? ''}',
+        capturedAt: '${m['captured_at'] ?? ''}',
+        status: '${m['status'] ?? 'pending'}',
+      );
+
+  static Future<List<PendingTrip>> pendingTrips({String status = 'pending'}) async =>
+      (await db.query('pending_trips', where: 'status=?', whereArgs: [status], orderBy: 'date, id')).map(pendingFrom).toList();
+
+  static Future<int> pendingCount({String status = 'pending'}) async =>
+      Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM pending_trips WHERE status=?', [status])) ?? 0;
+
+  static Future<PendingTrip?> pendingByCode(String code) async {
+    final c = (tripCodeOf(code) ?? code).toUpperCase();
+    if (c.isEmpty) return null;
+    final r = await db.query('pending_trips', where: 'UPPER(code)=?', whereArgs: [c], limit: 1);
+    return r.isEmpty ? null : pendingFrom(r.first);
+  }
+
+  /// true nếu đã thêm mới; false nếu trùng mã (trong sổ hoặc bảng chờ).
+  static Future<bool> addPendingTrip(SpxParsedTrip t) async {
+    if (t.code.isEmpty || t.stops.length < 2) return false;
+    if (await codeExists(t.code)) return false;
+    if (await pendingByCode(t.code) != null) return false;
+    final stops = t.stops;
+    await db.insert('pending_trips', {
+      'code': t.code,
+      'date': t.date,
+      'dep_time': t.depTime,
+      'dep_place': t.depPlace,
+      'arr_time': t.arrTime,
+      'arr_place': t.arrPlace,
+      'stations': t.stations,
+      'stops': PendingTrip.encodeStops(stops),
+      'raw_text': t.rawText,
+      'captured_at': DateTime.now().toIso8601String(),
+      'status': 'pending',
+    });
+    return true;
+  }
+
+  static Future<void> skipPending(int id) async {
+    await db.update('pending_trips', {'status': 'skipped'}, where: 'id=?', whereArgs: [id]);
+  }
+
+  static Future<void> markPendingSaved(int id) async {
+    await db.update('pending_trips', {'status': 'saved'}, where: 'id=?', whereArgs: [id]);
+  }
+
+  static Future<void> updatePending(PendingTrip t) async {
+    if (t.id == null) return;
+    await db.update('pending_trips', t.toMap()..remove('id'), where: 'id=?', whereArgs: [t.id]);
+  }
+
+  /// Nâng tên trạm bị cắt bằng màn Thông tin nhiệm vụ. [code] = mã thẻ vừa mở (có thể null, khi đó khớp theo tiền tố tên).
+  static Future<PendingTrip?> upgradePendingFromDetail(SpxMissionDetail detail, {String? code}) async {
+    PendingTrip? row;
+    if (code != null && code.trim().isNotEmpty) {
+      row = await pendingByCode(code);
+    }
+    if (row == null) {
+      final all = await pendingTrips();
+      for (final p in all) {
+        if (p.stops.length != detail.names.length) continue;
+        var ok = true;
+        for (var i = 0; i < p.stops.length; i++) {
+          final a = stripEllipsis(p.stops[i].name).toLowerCase();
+          final b = stripEllipsis(detail.names[i]).toLowerCase();
+          if (a.isEmpty || b.isEmpty) continue;
+          if (!b.startsWith(a) && !a.startsWith(b)) { ok = false; break; }
+        }
+        if (ok) { row = p; break; }
+      }
+    }
+    if (row == null || row.id == null) return null;
+    final merged = mergeStopsWithDetail(row.stops, detail.names);
+    final next = row.copyWith(stops: merged, depPlace: merged.isEmpty ? row.depPlace : merged.first.name, arrPlace: merged.length < 2 ? row.arrPlace : merged.last.name);
+    await updatePending(next);
+    return next;
+  }
+}
+
+class PendingTrip {
+  final int? id;
+  final String code, date, depTime, depPlace, arrTime, arrPlace, stations, rawText, capturedAt, status;
+  final List<SpxStop> stops;
+  const PendingTrip({
+    this.id,
+    required this.code,
+    this.date = '',
+    this.depTime = '',
+    this.depPlace = '',
+    this.arrTime = '',
+    this.arrPlace = '',
+    this.stations = '',
+    this.stops = const [],
+    this.rawText = '',
+    this.capturedAt = '',
+    this.status = 'pending',
+  });
+
+  List<SpxStop> get effectiveStops {
+    if (stops.length >= 2) return stops;
+    return [
+      SpxStop(time: depTime, name: depPlace),
+      if (arrPlace.isNotEmpty || arrTime.isNotEmpty) SpxStop(time: arrTime, name: arrPlace),
+    ];
+  }
+
+  int get ghepCount => (effectiveStops.length - 2).clamp(0, 99);
+  String get routeText => effectiveStops.map((s) => s.name).where((n) => n.trim().isNotEmpty).join(' → ');
+
+  PendingTrip copyWith({
+    int? id,
+    String? code,
+    String? date,
+    String? depTime,
+    String? depPlace,
+    String? arrTime,
+    String? arrPlace,
+    String? stations,
+    List<SpxStop>? stops,
+    String? rawText,
+    String? capturedAt,
+    String? status,
+  }) {
+    final s = stops ?? this.stops;
+    return PendingTrip(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      date: date ?? this.date,
+      depTime: depTime ?? (s.isNotEmpty ? s.first.time : this.depTime),
+      depPlace: depPlace ?? (s.isNotEmpty ? s.first.name : this.depPlace),
+      arrTime: arrTime ?? (s.length > 1 ? s.last.time : this.arrTime),
+      arrPlace: arrPlace ?? (s.length > 1 ? s.last.name : this.arrPlace),
+      stations: stations ?? this.stations,
+      stops: s,
+      rawText: rawText ?? this.rawText,
+      capturedAt: capturedAt ?? this.capturedAt,
+      status: status ?? this.status,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'code': code,
+        'date': date,
+        'dep_time': effectiveStops.isEmpty ? depTime : effectiveStops.first.time,
+        'dep_place': effectiveStops.isEmpty ? depPlace : effectiveStops.first.name,
+        'arr_time': effectiveStops.length < 2 ? arrTime : effectiveStops.last.time,
+        'arr_place': effectiveStops.length < 2 ? arrPlace : effectiveStops.last.name,
+        'stations': stations,
+        'stops': encodeStops(effectiveStops),
+        'raw_text': rawText,
+        'captured_at': capturedAt,
+        'status': status,
+      };
+
+  /// Nơi đi chính + các điểm ghép vào nơi đến (điểm chính = trạm cuối).
+  List<String> get fromPoints => effectiveStops.isEmpty ? [depPlace] : [effectiveStops.first.name];
+  List<String> get toPoints {
+    final s = effectiveStops;
+    if (s.length <= 1) return [arrPlace];
+    final last = s.last.name;
+    final mid = [for (var i = 1; i < s.length - 1; i++) s[i].name];
+    return [last, ...mid];
+  }
+
+  static String encodeStops(List<SpxStop> stops) => jsonEncode([for (final s in stops) s.toJson()]);
+  static List<SpxStop> decodeStops(String raw) {
+    if (raw.trim().isEmpty) return const [];
+    try {
+      final v = jsonDecode(raw);
+      if (v is List) return [for (final e in v) if (e is Map) SpxStop.fromJson(e)];
+    } catch (_) {}
+    return const [];
   }
 }
 
