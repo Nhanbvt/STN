@@ -54,6 +54,21 @@ class SpxStore(ctx: Context) {
         }
     }
 
+    fun removeKnown(codes: Collection<String>) {
+        val s = knownCodes()
+        var changed = false
+        for (c in codes) {
+            val u = c.trim().uppercase()
+            if (u.isNotEmpty() && s.remove(u)) changed = true
+        }
+        if (changed) {
+            val arr = JSONArray()
+            for (c in s) arr.put(c)
+            // commit() để service đọc được tập mới ngay, không đợi apply() bất đồng bộ.
+            p.edit().putString("known_codes", arr.toString()).commit()
+        }
+    }
+
     fun unknownOf(codes: Collection<String>): List<String> {
         val known = knownCodes()
         val out = ArrayList<String>()

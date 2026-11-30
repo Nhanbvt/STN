@@ -40,6 +40,15 @@ object SpxPlugin {
                         store.addKnown(codes)
                         result.success(null)
                     }
+                    "forgetKnownCodes" -> {
+                        val raw = call.arguments
+                        val codes = ArrayList<String>()
+                        if (raw is List<*>) {
+                            for (e in raw) if (e != null) codes.add(e.toString())
+                        }
+                        store.removeKnown(codes)
+                        result.success(null)
+                    }
                     "consumeLaunchAction" -> {
                         val a = if (activity.intent?.getBooleanExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false) == true) {
                             activity.intent.putExtra(SpxAccessibilityService.EXTRA_OPEN_PENDING, false)

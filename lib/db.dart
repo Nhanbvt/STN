@@ -429,7 +429,25 @@ class DB {
       await db.rawInsert('INSERT INTO places(name, uses) VALUES(?,1) ON CONFLICT(name) DO UPDATE SET uses=uses+1', [pl]);
     }
   }
-  static Future<void> deleteTrip(int id) => db.delete('trips', where: 'id=?', whereArgs: [id]);
+  /// Xoá chuyến khỏi sổ. Nếu ghi chú có mã SPX và không còn chuyến nào khác giữ mã đó, gỡ mã khỏi bảng đã báo và bảng chờ (kể cả đã lưu/bỏ qua) để lần quét sau được thêm lại và báo. Trả về mã đã gỡ, hoặc null.
+  static Future<String?> deleteTrip(int id) async {
+    final rows = await db.query('trips', columns: ['note'], where: 'id=?', whereArgs: [id], limit: 1);
+    final note = rows.isEmpty ? '' : '${rows.first['note'] ?? ''}';
+    await db.delete('trips', where: 'id=?', whereArgs: [id]);
+    final code = tripCodeOf(note)?.toUpperCase();
+    if (code == null || code.isEmpty) return null;
+    if (await codeExists(code)) return null;
+    await forgetCapturedCode(code);
+    return code;
+  }
+
+  /// Gỡ mã khỏi bảng đã báo và mọi hàng chuyến chờ (pending/saved/skipped).
+  static Future<void> forgetCapturedCode(String raw) async {
+    final c = _normCode(raw);
+    if (c.isEmpty) return;
+    await db.delete('notified_trip_codes', where: 'UPPER(code)=?', whereArgs: [c]);
+    await db.delete('pending_trips', where: 'UPPER(code)=?', whereArgs: [c]);
+  }
   static Future<List<String>> places() async => (await db.query('places', orderBy: 'uses DESC')).map((e) => '${e['name']}').toList();
 
   static Future<List<Fuel>> fuels() async => (await db.query('fuel', orderBy: 'date DESC, id DESC')).map(Fuel.from).toList();

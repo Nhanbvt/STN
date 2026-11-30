@@ -110,12 +110,22 @@ class SpxCapture {
     }
   }
 
-  /// Đồng bộ danh sách mã đã biết sang native để service không báo lại.
+  /// Đồng bộ danh sách mã đã biết sang native để service không báo lại (thêm vào tập hiện có).
   Future<void> syncKnownCodes([List<String>? codes]) async {
     if (!isAndroid) return;
     try {
       final all = codes ?? await DB.allKnownTripCodes();
       await _ch.invokeMethod('syncKnownCodes', all);
+    } catch (_) {}
+  }
+
+  /// Gỡ mã khỏi tập native ngay, để lần quét SPX tiếp theo báo lại. Dùng sau khi xoá chuyến khỏi sổ.
+  Future<void> forgetKnownCodes(Iterable<String> codes) async {
+    if (!isAndroid) return;
+    final list = [for (final c in codes) c.trim().toUpperCase()].where((c) => c.isNotEmpty).toList();
+    if (list.isEmpty) return;
+    try {
+      await _ch.invokeMethod('forgetKnownCodes', list);
     } catch (_) {}
   }
 }

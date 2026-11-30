@@ -314,7 +314,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   Future<void> deleteTrip(Trip t) async {
     final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: const Text('Xoá chuyến?'), content: Text('${t.fromText} → ${t.toText}'), actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('HUỶ')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('XOÁ'))]));
-    if (ok == true) { await DB.deleteTrip(t.id!); load(); }
+    if (ok == true) {
+      final code = await DB.deleteTrip(t.id!);
+      if (code != null) { try { await SpxCapture.instance.forgetKnownCodes([code]); } catch (_) {} }
+      load();
+    }
   }
 
   Future<void> editTrip(Trip? t) async {
