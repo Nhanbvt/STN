@@ -379,7 +379,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             const PopupMenuItem(value: 'sync', child: Text('🔁 Đồng bộ 2 máy')),
             const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
             const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
-            const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
+            if (!Platform.isIOS) const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
             const PopupMenuItem(value: 'about', child: Text('ℹ️ Thông tin App')),
           ]),
         ]),
