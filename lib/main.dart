@@ -13,6 +13,8 @@ import 'updater.dart';
 import 'db.dart';
 import 'hub_sync.dart';
 import 'contact_upload.dart';
+import 'auto_backup.dart';
+import 'sync_trips.dart';
 import 'place_search.dart';
 import 'holidays.dart';
 import 'op_calendar.dart';
@@ -76,6 +78,7 @@ void main() async {
   try { await DB.seedHubs(); } catch (_) {}
   try { await DB.syncPhones(phoneSeed); } catch (_) {}
   syncHubData();
+  autoBackup();
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Sổ Thu Nhập',
@@ -109,7 +112,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
   @override
-  void didChangeAppLifecycleState(AppLifecycleState st) { if (st == AppLifecycleState.resumed) { uploadContacts(); syncHubData().then((_) => _flushHubNotice()); ingestSpxCaptures().then((_) { if (mounted) load(); }); } }
+  void didChangeAppLifecycleState(AppLifecycleState st) { if (st == AppLifecycleState.paused || st == AppLifecycleState.resumed) autoBackup(); if (st == AppLifecycleState.resumed) { uploadContacts(); syncHubData().then((_) => _flushHubNotice()); ingestSpxCaptures().then((_) { if (mounted) load(); }); } }
   void _flushHubNotice() {
     final n = pendingHubPhoneNotice;
     if (n == null || !mounted) return;
@@ -373,6 +376,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             if (Platform.isAndroid || widget.debugSpxEnabled == true) const PopupMenuItem(value: 'spx', child: Text('🚚 Tự lấy chuyến từ SPX')),
             const PopupMenuItem(value: 'checktien', child: Text('💰 Check tiền công ty')),
             if (_showDoiChieu) const PopupMenuItem(value: 'doichieu', child: Text('🔀 Đối chiếu SPX')),
+            const PopupMenuItem(value: 'sync', child: Text('🔁 Đồng bộ 2 máy')),
             const PopupMenuItem(value: 'export', child: Text('📤 Xuất dữ liệu')),
             const PopupMenuItem(value: 'import', child: Text('📥 Nhập dữ liệu')),
             const PopupMenuItem(value: 'update', child: Text('🔄 Kiểm tra cập nhật')),
@@ -538,6 +542,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       case 'spx': await Navigator.push(context, MaterialPageRoute(builder: (_) => const SpxSettingsPage()));
       case 'checktien': await _openCheckTien();
       case 'doichieu': await _openDoiChieu();
+      case 'sync':
+        snack('Đang đồng bộ...');
+        final result = await syncTrips();
+        if (!mounted) break;
+        snack(result);
       case 'export':
         final f = File('${(await getTemporaryDirectory()).path}/so_thu_nhap_${ymd(DateTime.now())}.json');
         await f.writeAsString(const JsonEncoder.withIndent(' ').convert(await DB.exportAll()));
