@@ -28,7 +28,7 @@ import 'doi_chieu.dart';
 import 'doi_chieu_page.dart';
 import 'text_fold.dart';
 
-const kRed = Color(0xFFB3261E);
+const kRed = Color(0xFFE8590C);
 const kOrange = Color(0xFFFF7043);
 final money = NumberFormat('#,###', 'vi_VN');
 String vnd(num v) => '${money.format(v.round())} đ';
@@ -257,61 +257,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             slivers: [
               SliverToBoxAdapter(child: KeyedSubtree(key: _headerKey, child: _header(p))),
               SliverToBoxAdapter(child: Column(key: _entriesKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Material(
-          key: const ValueKey('check-tien-entry'),
-          color: Colors.white,
-          child: InkWell(
-            onTap: _openCheckTien,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(children: [
-                Icon(Icons.payments_outlined, color: Color(0xFF2E7D32)),
-                SizedBox(width: 10),
-                Expanded(child: Text('Check tiền công ty', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.black87))),
-                Icon(Icons.chevron_right, color: Color(0xFF2E7D32)),
-              ]),
-            ),
-          ),
-        ),
-        const Divider(height: 1),
-        if (_showDoiChieu) ...[
-          Material(
-            key: const ValueKey('doi-chieu-entry'),
-            color: dcNeed > 0 ? const Color(0xFFFFF3E0) : Colors.white,
-            child: InkWell(
-              onTap: _openDoiChieu,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(children: [
-                  const Icon(Icons.compare_arrows, color: Color(0xFFE65100)),
-                  const SizedBox(width: 10),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Đối chiếu SPX', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.black87)),
-                    if (dupCodes > 0)
-                      Text('⚠ $dupCodes mã trip bị trùng trong sổ, bấm để xem', key: const ValueKey('dup-warning'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFC62828))),
-                    if (dcScanned > 0)
-                      Text('$dcScanned chuyến đã quét${dcNeed > 0 ? ' · $dcNeed cần xem' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: dcNeed > 0 ? const Color(0xFFE65100) : const Color(0xFF2E7D32))),
-                  ])),
-                  if (dcNeed > 0)
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 22),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: const BoxDecoration(color: Color(0xFFE65100), borderRadius: BorderRadius.all(Radius.circular(11))),
-                      alignment: Alignment.center,
-                      child: Text('$dcNeed', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                    ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.chevron_right, color: Color(0xFFE65100)),
-                ]),
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-        ],
         if (pendingCount > 0 || spxEnabled)
           Material(
             key: const ValueKey('spx-pending-entry'),
-            color: pendingCount > 0 ? const Color(0xFFFFEBEE) : Colors.white,
+            color: pendingCount > 0 ? const Color(0xFFFCE9DC) : kPaperCard,
             child: InkWell(
               onTap: _openPending,
               child: Padding(
@@ -336,7 +285,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ),
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: TextField(controller: _qc, onChanged: _setQuery, decoration: InputDecoration(prefixIcon: const Icon(Icons.search), suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery('')), hintText: 'Tìm mã trip, nơi đi, nơi đến...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)))),
+                  child: TextField(controller: _qc, onChanged: _setQuery, decoration: InputDecoration(prefixIcon: const Icon(Icons.search), suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery('')), hintText: 'Tìm mã trip, nơi đi, nơi đến...')),
                 ),
               ])),
               if (shown.isEmpty)
@@ -480,13 +429,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       );
 
   Widget _tripCard(Trip t) {
-    return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: InkWell(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: InkWell(
       onTap: () => editTrip(t),
       onLongPress: () => deleteTrip(t),
       child: Padding(padding: const EdgeInsets.fromLTRB(10, 8, 0, 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: kOrange.withValues(alpha: .15), borderRadius: BorderRadius.circular(10)), child: Text(t.date.substring(5).split('-').reversed.join('/'), style: const TextStyle(color: kRed, fontWeight: FontWeight.bold, fontSize: 13))),
+            Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: kOrange.withValues(alpha: .15), borderRadius: BorderRadius.circular(3)), child: Text(t.date.substring(5).split('-').reversed.join('/'), style: const TextStyle(color: kRed, fontWeight: FontWeight.bold, fontSize: 13))),
             const SizedBox(width: 6),
             Expanded(child: Text(t.note.isEmpty ? t.route : t.note, style: TextStyle(fontSize: 12, color: Colors.grey.shade600), softWrap: true)),
           ]),
@@ -494,7 +443,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           Text('${t.fromText} → ${t.toText}', softWrap: true, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
         ])),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Padding(padding: const EdgeInsets.only(left: 4, right: 2), child: Text(hideMoney.value ? '****' : vnd(t.price), style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 13))),
+          Padding(padding: const EdgeInsets.only(left: 4, right: 2), child: Text(hideMoney.value ? '****' : vnd(t.price), style: const TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 15, fontFamily: 'serif'))),
           IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 36, minHeight: 32), iconSize: 20, icon: const Icon(Icons.delete_outline), onPressed: () => deleteTrip(t)),
         ]),
       ])),
@@ -822,9 +771,9 @@ class _StatsPageState extends State<StatsPage> {
     final df = DateFormat('dd/MM/yyyy');
     row(String k, String v, [Color? c]) => ListTile(dense: true, title: Text(k), trailing: Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: c)));
     return Scaffold(
-      appBar: AppBar(title: const Text('Thống kê & Nhiên liệu'), backgroundColor: kRed, foregroundColor: Colors.white, actions: [Padding(padding: const EdgeInsets.only(right: 12), child: eyeBtn(color: Colors.white, size: 26))]),
+      appBar: AppBar(title: const Text('Thống kê & Nhiên liệu'), actions: [Padding(padding: const EdgeInsets.only(right: 12), child: eyeBtn(color: Colors.white, size: 26))]),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        Card(child: Column(children: [
+        Card(elevation: 0, color: kPaperCard, shape: kCardShape, child: Column(children: [
           ListTile(title: Text('Tháng ${widget.month.month}/${widget.month.year}', style: const TextStyle(fontWeight: FontWeight.bold, color: kRed))),
           row('Số ngày chạy', '${p.days}'),
           row('Số chuyến', hideMoney.value ? '****' : '${p.trips}'),
@@ -837,7 +786,7 @@ class _StatsPageState extends State<StatsPage> {
           if (p.congLeThem > 0) row('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe), Colors.purple),
           row('TỔNG', vndH(p.tong), kRed),
         ])),
-        Card(child: Column(children: [
+        Card(elevation: 0, color: kPaperCard, shape: kCardShape, child: Column(children: [
           ListTile(
             leading: IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month - 1, 26))),
             title: Text('⛽ ${df.format(s)} → ${df.format(e)}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -926,13 +875,13 @@ class _PricePageState extends State<PricePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Bảng giá'), backgroundColor: kRed, foregroundColor: Colors.white, actions: [
+        appBar: AppBar(title: const Text('Bảng giá'), actions: [
           IconButton(tooltip: 'Nhập CSV/JSON', icon: const Icon(Icons.file_upload), onPressed: importFile),
         ]),
         body: ListView(padding: const EdgeInsets.all(12), children: [
           DropdownButtonFormField(value: vehicle, decoration: const InputDecoration(labelText: 'Loại xe'), items: [for (final v in vehicles) DropdownMenuItem(value: v, child: Text(v))], onChanged: (v) => setState(() => vehicle = v!)),
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Nhập giá gốc. Nội Thành tự nhân x1.28. Sửa giá sẽ tự tính lại tất cả chuyến.\nCSV: vehicle,route,label,base_price', style: TextStyle(fontSize: 12, color: Colors.grey))),
-          for (final r in routeTypes) Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final r in routeTypes) Card(elevation: 0, color: kPaperCard, shape: kCardShape, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ListTile(title: Text(r, style: const TextStyle(fontWeight: FontWeight.bold, color: kRed)), trailing: IconButton(icon: const Icon(Icons.add), onPressed: () => edit(null, r))),
             for (final b in bands.where((b) => b.vehicle == vehicle && b.route == r)) ListTile(
               dense: true, onTap: () => edit(b, r),

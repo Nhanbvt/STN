@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'db.dart';
 import 'holidays.dart';
 
-const _kRed = Color(0xFFB3261E);
+const _kRed = Color(0xFFE8590C);
 const kHolidayColor = Color(0xFF8E24AA);
 String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
@@ -96,7 +97,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final todayKey = _ymd(today);
     final p = Payroll.of(widget.trips.where((t) => normDate(t.date).startsWith(mk)).toList(), month: m, holidays: hol, isNoiVung: _nv, today: today);
     return Scaffold(
-      appBar: AppBar(title: const Text('Lịch vận hành'), backgroundColor: _kRed, foregroundColor: Colors.white),
+      appBar: AppBar(title: const Text('Lịch vận hành')),
       body: Column(children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month - 1)), icon: const Icon(Icons.chevron_left)),

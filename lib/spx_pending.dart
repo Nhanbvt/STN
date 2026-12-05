@@ -4,7 +4,7 @@ import 'db.dart';
 import 'spx_parser.dart';
 import 'app_theme.dart';
 
-const kRed = Color(0xFFB3261E);
+const kRed = Color(0xFFE8590C);
 const kOrange = Color(0xFFFF7043);
 final _money = NumberFormat('#,###', 'vi_VN');
 String _vnd(num v) => '${_money.format(v.round())} đ';

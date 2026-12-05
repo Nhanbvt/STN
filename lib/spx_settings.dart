@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'spx_capture.dart';
 import 'spx_pending.dart';
 import 'db.dart';
 
-const kRed = Color(0xFFB3261E);
+const kRed = Color(0xFFE8590C);
 const kOrange = Color(0xFFFF7043);
 
 class SpxSettingsPage extends StatefulWidget {
@@ -68,7 +69,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
-              Card(
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
                 elevation: 0.6,
                 color: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -119,7 +120,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
                 ),
               ),
               const SizedBox(height: 12),
-              Card(
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
                 elevation: 0.6,
                 color: pending > 0 ? const Color(0xFFFFEBEE) : Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -150,7 +151,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
                 ),
               ),
               const SizedBox(height: 12),
-              Card(
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
                 elevation: 0.6,
                 color: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -173,7 +174,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
               const SizedBox(height: 8),
               Center(child: TextButton(onPressed: () => SpxCapture.instance.openAppInfo(), child: const Text('Mở thông tin ứng dụng'))),
               const SizedBox(height: 8),
-              Card(
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
                 elevation: 0.6,
                 color: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -13,7 +14,7 @@ import 'check_tien_prefs.dart';
 import 'check_tien_url.dart';
 import 'db.dart';
 
-const _kRed = Color(0xFFB3261E);
+const _kRed = Color(0xFFE8590C);
 const _kOrange = Color(0xFFFF7043);
 const _kBg = Color(0xFFF2ECDF);
 const _kGreen = Color(0xFF2E7D32);
@@ -317,7 +318,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
   Widget _lockScreen() {
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(backgroundColor: _kRed, foregroundColor: Colors.white, title: const Text('Check tiền công ty')),
+      appBar: AppBar(title: const Text('Check tiền công ty')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         children: [
@@ -325,7 +326,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+            decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
             child: Row(children: [
               Expanded(child: SelectableText(_device, style: const TextStyle(fontFamily: 'monospace', fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: 1))),
               IconButton(tooltip: 'Sao chép', onPressed: _copyDevice, icon: const Icon(Icons.copy, color: _kRed)),
@@ -345,7 +346,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
               hintText: 'Dán mã kích hoạt',
               filled: true,
               fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
             ),
             onSubmitted: (_) => _activate(),
           ),
@@ -357,7 +358,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
           SizedBox(
             height: 48,
             child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
               onPressed: _activate,
               child: const Text('Kích hoạt', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 16)),
             ),
@@ -394,7 +395,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
               controller: _mailCtl,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
-              decoration: InputDecoration(hintText: 'email@ví dụ.com', prefixIcon: const Icon(Icons.email_outlined), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+              decoration: InputDecoration(hintText: 'email@ví dụ.com', prefixIcon: const Icon(Icons.email_outlined)),
             ),
             const SizedBox(height: 4),
             Text('Viết thường, không viết hoa. App nhớ email này.', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
@@ -452,7 +453,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
   }
 
   Widget _linkSettings() {
-    return Card(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -471,7 +472,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
 
   Widget _monthBar() {
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+      decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
       child: Row(children: [
         IconButton(onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
         Expanded(
@@ -525,7 +526,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
 
   Widget _resultHeader() {
     final m = _match!;
-    return Card(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -587,8 +588,8 @@ class _CheckTienPageState extends State<CheckTienPage> {
           tilePadding: const EdgeInsets.symmetric(horizontal: 12),
           backgroundColor: bg,
           collapsedBackgroundColor: bg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           leading: Icon(icon, color: color),
           title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -611,7 +612,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
   }
 
   Widget _noCodeLine(Trip t) {
-    return Card(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -627,7 +628,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
     final date = (p.company?.date ?? p.so?.date ?? '').split('-');
     final dmy = date.length == 3 ? '${date[2]}/${date[1]}' : '';
     final code = p.code;
-    return Card(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -684,7 +685,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
 
   Widget _historyCard() {
     if (_history.isEmpty) return const SizedBox.shrink();
-    return Card(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -730,7 +731,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
     }
 
     bool close(num? a, num? b) => a != null && b != null && (a - b).abs() < 1;
-    return Card(
+    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 10, 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

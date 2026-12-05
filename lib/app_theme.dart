@@ -8,8 +8,8 @@ const kInkSoft = Color(0xFF4A5560);
 const kInkFaint = Color(0xFF7A7468);
 const kRule = Color(0xFFC9C0AE);
 const kRuleSoft = Color(0xFFDDD4C2);
-const kRedInk = Color(0xFFB3261E);
-const kRedDark = Color(0xFF7E1912);
+const kRedInk = Color(0xFFE8590C);
+const kRedDark = Color(0xFFA63D05);
 const kCream = Color(0xFFFFF8F0);
 
 ThemeData buildAppTheme() {
@@ -62,3 +62,6 @@ ThemeData buildAppTheme() {
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: kRedInk),
   );
 }
+
+/// Viền thẻ kiểu sổ giấy (dùng chung cho mọi Card).
+const kCardShape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)), side: BorderSide(color: Color(0xFFD9CFBB)));

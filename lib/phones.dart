@@ -11,8 +11,9 @@ import 'db.dart';
 import 'exchange.dart';
 import 'hub_region.dart';
 import 'hub_region_bar.dart';
+import 'app_theme.dart';
 
-const _red = Color(0xFFC62828);
+const _red = kRedInk;
 const titles = ['Anh', 'Chị'];
 
 Future<void> call(String phone) => launchUrl(Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'[^\d+]'), '')));
@@ -75,21 +76,21 @@ class _PhonePageState extends State<PhonePage> {
       return q.isEmpty || '${h['name']} ${contactsOf(h).map((c) => '${c.label} ${c.digits}').join(' ')} ${h['note']}'.toLowerCase().contains(q.toLowerCase());
     }).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Số ĐT Hub'), backgroundColor: _red, foregroundColor: Colors.white, actions: [
+      appBar: AppBar(title: const Text('Số ĐT Hub'), actions: [
       ]),
-      floatingActionButton: FloatingActionButton(backgroundColor: _red, foregroundColor: Colors.white, onPressed: () => edit(), child: const Icon(Icons.add_call)),
+      bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 12), child: FilledButton(onPressed: () => edit(), child: const Text('Thêm số ĐT hub', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))))),
       body: Column(children: [
         HubRegionBar(value: region, onChanged: (v) => setState(() => region = v)),
-        Padding(padding: const EdgeInsets.all(12), child: TextField(onChanged: (v) => setState(() => q = v), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Tìm hub / tên / số ĐT...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(30))))),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 6), child: TextField(onChanged: (v) => setState(() => q = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Tìm hub / tên / số ĐT...')),
         Expanded(child: shown.isEmpty ? const Center(child: Text('Chưa có số ĐT. Bấm + để thêm.')) : ListView(padding: const EdgeInsets.only(bottom: 90), children: [
           for (final h in shown) () {
             final cs = sortActiveFirst(contactsOf(h));
-            return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: InkWell(
+            return Container(margin: const EdgeInsets.symmetric(horizontal: 16), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kRuleSoft))), child: InkWell(
               onTap: () => edit(h),
-              child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 0, 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(cs.isEmpty ? Icons.phone_disabled : Icons.phone, color: cs.isEmpty ? Colors.grey : _red)),
+              child: Padding(padding: const EdgeInsets.fromLTRB(0, 10, 0, 10), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(cs.isEmpty ? Icons.phone_disabled : Icons.phone, color: cs.isEmpty ? kInkFaint : _red, size: 20)),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${h['name']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  Text('${h['name']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: kInk)),
                   if (cs.isEmpty) const Text('Chưa có SĐT', style: TextStyle(color: Colors.grey)),
                   for (final c in cs) () {
                     final g = c.inactive;
@@ -104,8 +105,8 @@ class _PhonePageState extends State<PhonePage> {
                         ])),
                       ]),
                       if (c.phone.isNotEmpty) Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, runSpacing: 2, children: [
-                        Text(c.phone, style: ts.copyWith(color: g ? Colors.grey : Colors.blue, fontWeight: FontWeight.bold)),
-                        if (c.digits.isNotEmpty) ...[_act('📞 Gọi', g ? Colors.grey : Colors.green, () => call(c.phone)), _act('💬 Nhắn tin', g ? Colors.grey : Colors.blue, () => zalo(c.phone))],
+                        Text(c.phone, style: ts.copyWith(color: g ? kInkFaint : kInk, fontWeight: FontWeight.w600, fontFamily: 'monospace')),
+                        if (c.digits.isNotEmpty) ...[_act('📞 Gọi', g ? kInkFaint : const Color(0xFF2F6B4F), () => call(c.phone)), _act('💬 Nhắn tin', g ? kInkFaint : kInk, () => zalo(c.phone))],
                       ]),
                     ])));
                   }(),
@@ -157,8 +158,8 @@ class _PhoneDialogState extends State<PhoneDialog> {
             fieldViewBuilder: (c, ctl, fn, _) { ctl.addListener(() => name.text = ctl.text); return TextField(controller: ctl, focusNode: fn, readOnly: widget.item != null, decoration: const InputDecoration(labelText: 'Tên hub')); },
           ),
           const SizedBox(height: 8),
-          for (var i = 0; i < cs.length; i++) if (cs[i].saved) Card(color: Colors.grey.shade100, margin: const EdgeInsets.symmetric(vertical: 4), child: CheckboxListTile(dense: true, controlAffinity: ListTileControlAffinity.trailing, value: cs[i].inactive, onChanged: (v) => setState(() => cs[i].inactive = v!),
-            title: Text(cs[i].orig!.label, style: TextStyle(decoration: cs[i].inactive ? TextDecoration.lineThrough : null, color: cs[i].inactive ? Colors.grey : null)), subtitle: const Text('Không dùng nữa (số đã lưu không sửa/xoá được)', style: TextStyle(fontSize: 11)))) else Card(color: Colors.grey.shade50, margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 0, 8), child: Column(children: [
+          for (var i = 0; i < cs.length; i++) if (cs[i].saved) Card(elevation: 0, color: kPaperCard, shape: kCardShape, color: Colors.grey.shade100, margin: const EdgeInsets.symmetric(vertical: 4), child: CheckboxListTile(dense: true, controlAffinity: ListTileControlAffinity.trailing, value: cs[i].inactive, onChanged: (v) => setState(() => cs[i].inactive = v!),
+            title: Text(cs[i].orig!.label, style: TextStyle(decoration: cs[i].inactive ? TextDecoration.lineThrough : null, color: cs[i].inactive ? Colors.grey : null)), subtitle: const Text('Không dùng nữa (số đã lưu không sửa/xoá được)', style: TextStyle(fontSize: 11)))) else Card(elevation: 0, color: kPaperCard, shape: kCardShape, color: Colors.grey.shade50, margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 0, 8), child: Column(children: [
             Row(children: [
               DropdownButton<String>(value: cs[i].title, underline: const SizedBox(), items: [for (final t in titles) DropdownMenuItem(value: t, child: Text(t))], onChanged: (v) => setState(() => cs[i].title = v!)),
               const SizedBox(width: 8),

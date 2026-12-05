@@ -8,10 +8,11 @@ import 'db.dart';
 import 'exchange.dart';
 import 'hub_region.dart';
 import 'hub_region_bar.dart';
+import 'app_theme.dart';
 
 const hubFields = ['name', 'lat', 'lng', 'note'];
 
-const _red = Color(0xFFC62828);
+const _red = kRedInk;
 
 /// Lấy toạ độ từ link Google Maps / Zalo / chuỗi "lat,lng".
 (double, double)? parseLatLng(String s) {
@@ -108,17 +109,17 @@ class _HubPageState extends State<HubPage> {
           if (v == 'imp' && await importItems(context, 'hubs', 'Vị trí Hub', hubFields, DB.hubs, DB.saveHub)) load();
         }, itemBuilder: (_) => const [PopupMenuItem(value: 'exp', child: Text('📤 Xuất file')), PopupMenuItem(value: 'imp', child: Text('📥 Nhập & đối chiếu file'))]),
       ]),
-      floatingActionButton: FloatingActionButton(backgroundColor: _red, foregroundColor: Colors.white, onPressed: () => edit(), child: const Icon(Icons.add_location_alt)),
+      bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 12), child: FilledButton(onPressed: () => edit(), child: const Text('Thêm hub', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))))),
       body: Column(children: [
         HubRegionBar(value: region, onChanged: (v) => setState(() => region = v)),
-        Padding(padding: const EdgeInsets.all(12), child: TextField(onChanged: (v) => setState(() => q = v), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Tìm hub...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(30))))),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 6), child: TextField(onChanged: (v) => setState(() => q = v), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Tìm hub...'))),
         Expanded(child: shown.isEmpty ? const Center(child: Text('Chưa có hub. Bấm + để thêm.')) : ListView(children: [
-          for (final h in shown) Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: ListTile(
-            leading: const Icon(Icons.place, color: _red),
+          for (final h in shown) Container(margin: const EdgeInsets.symmetric(horizontal: 16), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kRuleSoft))), child: ListTile(
+            contentPadding: EdgeInsets.zero,
             title: Text('${h['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(h['lat'] == null ? 'Chưa có định vị' : '${(h['lat'] as num).toStringAsFixed(6)}, ${(h['lng'] as num).toStringAsFixed(6)}${'${h['note'] ?? ''}'.isEmpty ? '' : '\n${h['note']}'}'),
+            subtitle: Text(h['lat'] == null ? 'Chưa có định vị' : '${(h['lat'] as num).toStringAsFixed(6)}, ${(h['lng'] as num).toStringAsFixed(6)}${'${h['note'] ?? ''}'.isEmpty ? '' : '\n${h['note']}'}', style: const TextStyle(fontSize: 12.5, color: kInkSoft, height: 1.4)),
             onTap: h['lat'] == null ? () => edit(h) : () => navigateTo((h['lat'] as num).toDouble(), (h['lng'] as num).toDouble()),
-            trailing: PopupMenuButton<String>(onSelected: (v) async {
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [if (h['lat'] != null) IconButton(tooltip: 'Mở bản đồ', onPressed: () => navigateTo((h['lat'] as num).toDouble(), (h['lng'] as num).toDouble()), icon: const Icon(Icons.place_outlined, color: _red)), PopupMenuButton<String>(onSelected: (v) async {
               if (v == 'edit') edit(h);
               if (v == 'share') {
                 final link = h['lat'] == null ? RegExp(r'https?://\S+').firstMatch('${h['note'] ?? ''}')?.group(0) : mapsLink(h['lat'] as num, h['lng'] as num);
@@ -137,7 +138,7 @@ class _HubPageState extends State<HubPage> {
                   load();
                 } catch (e) { m.showSnackBar(SnackBar(content: Text('$e'))); }
               }
-            }, itemBuilder: (_) => const [PopupMenuItem(value: 'share', child: Text('📤 Chia sẻ (Zalo...)')), PopupMenuItem(value: 'pin', child: Text('📍 Ghim vị trí hiện tại')), PopupMenuItem(value: 'edit', child: Text('Sửa'))]),
+            }, itemBuilder: (_) => const [PopupMenuItem(value: 'share', child: Text('📤 Chia sẻ (Zalo...)')), PopupMenuItem(value: 'pin', child: Text('📍 Ghim vị trí hiện tại')), PopupMenuItem(value: 'edit', child: Text('Sửa'))]),]),
           )),
         ])),
       ]),
