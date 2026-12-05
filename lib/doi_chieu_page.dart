@@ -9,7 +9,7 @@ import 'spx_parser.dart';
 import 'spx_pending.dart';
 import 'app_theme.dart';
 
-const _kRed = Color(0xFFE8590C);
+const _kRed = Color(0xFFB8470A);
 const _kBg = Color(0xFFF2ECDF);
 const _kGreen = Color(0xFF2F6B4F);
 const _kBlue = Color(0xFF1565C0);

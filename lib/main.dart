@@ -28,7 +28,7 @@ import 'doi_chieu.dart';
 import 'doi_chieu_page.dart';
 import 'text_fold.dart';
 
-const kRed = Color(0xFFE8590C);
+const kRed = Color(0xFFB8470A);
 const kOrange = Color(0xFFFF7043);
 final money = NumberFormat('#,###', 'vi_VN');
 String vnd(num v) => '${money.format(v.round())} đ';
@@ -314,7 +314,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Widget _header(Payroll p) => Container(
-    decoration: const BoxDecoration(color: kRedInk),
+    decoration: const BoxDecoration(color: kBrand),
     padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 8, 16),
     child: DefaultTextStyle(
       style: const TextStyle(color: Colors.white),
@@ -359,8 +359,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ]),
         const SizedBox(height: 8),
         Center(child: Column(children: [
-          Row(mainAxisSize: MainAxisSize.min, children: [const Text('TỔNG CỘNG', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70, letterSpacing: 1)), const SizedBox(width: 6), eyeBtn(color: Colors.white, size: 20)]),
-          Text(vndH(p.tong), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
+          Row(mainAxisSize: MainAxisSize.min, children: [const Text('TỔNG CỘNG', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kCream, letterSpacing: 1)), const SizedBox(width: 6), eyeBtn(color: Colors.white, size: 20)]),
+          Text(vndH(p.tong), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: kCream)),
         ])),
       ]),
     ),
@@ -386,7 +386,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     child: Row(children: [
                       Flexible(child: Text('Sổ Thu Nhập · Tháng ${month.month.toString().padLeft(2, '0')}/${month.year}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
                       const SizedBox(width: 8),
-                      ValueListenableBuilder<bool>(valueListenable: hideMoney, builder: (_, __, ___) => Text(vndH(p.tong), key: const ValueKey('home-thin-total'), style: const TextStyle(color: Colors.yellowAccent, fontWeight: FontWeight.bold, fontSize: 15))),
+                      ValueListenableBuilder<bool>(valueListenable: hideMoney, builder: (_, __, ___) => Text(vndH(p.tong), key: const ValueKey('home-thin-total'), style: const TextStyle(color: kCream, fontWeight: FontWeight.bold, fontSize: 15))),
                     ]),
                   ),
                 ),
@@ -443,7 +443,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           Text('${t.fromText} → ${t.toText}', softWrap: true, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
         ])),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Padding(padding: const EdgeInsets.only(left: 4, right: 2), child: Text(hideMoney.value ? '****' : vnd(t.price), style: const TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 15, fontFamily: 'serif'))),
+          Padding(padding: const EdgeInsets.only(left: 4, right: 12), child: Text(hideMoney.value ? '****' : vnd(t.price), style: const TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 15, fontFamily: kFontSerif))),
           IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 36, minHeight: 32), iconSize: 20, icon: const Icon(Icons.delete_outline), onPressed: () => deleteTrip(t)),
         ]),
       ])),
@@ -451,7 +451,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Widget stat(String k, String v, {bool eye = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(mainAxisSize: MainAxisSize.min, children: [Text(k, style: const TextStyle(color: Colors.white70, fontSize: 12)), if (eye) ...[const SizedBox(width: 4), eyeBtn(color: Colors.white70, size: 16)]]),
+        Row(mainAxisSize: MainAxisSize.min, children: [Text(k, style: const TextStyle(color: kCream, fontSize: 12)), if (eye) ...[const SizedBox(width: 4), eyeBtn(color: Colors.white70, size: 16)]]),
         Text(v, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
       ]);
 
@@ -688,7 +688,7 @@ class _TripDialogState extends State<TripDialog> {
         DropdownButtonFormField<int>(value: bandId, isExpanded: true, items: [for (final b in options) DropdownMenuItem(value: b.id, child: Text('${b.label}: ${vnd(b.price)}${b.placeholder ? ' (tạm)' : ''}'))], onChanged: (v) => setState(() => bandId = v)),
         const SizedBox(height: 16),
         lab('Mã trip / ghi chú'),
-        TextField(controller: note, style: const TextStyle(fontFamily: 'monospace', fontSize: 14)),
+        TextField(controller: note, style: const TextStyle(fontFamily: kFontMono, fontSize: 14)),
       ])),
       bottomNavigationBar: Container(
         padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.of(context).padding.bottom),
@@ -696,7 +696,7 @@ class _TripDialogState extends State<TripDialog> {
         child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             const Text('Tạm tính', style: TextStyle(fontSize: 11, color: kInkFaint)),
-            Text(vnd(price), style: const TextStyle(fontFamily: 'serif', fontSize: 24, fontWeight: FontWeight.w500, color: kInk)),
+            Text(vnd(price), style: const TextStyle(fontFamily: kFontSerif, fontSize: 24, fontWeight: FontWeight.w500, color: kInk)),
           ])),
           FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 52), padding: const EdgeInsets.symmetric(horizontal: 28)), onPressed: save, child: const Text('Lưu chuyến', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
         ]),
@@ -803,13 +803,12 @@ class _StatsPageState extends State<StatsPage> {
     final tl = inP.fold<double>(0, (a, f) => a + f.liters), tk = inP.fold<double>(0, (a, f) => a + f.km);
     final delta = tk * dinhMuc / 100 - tl;
     final df = DateFormat('dd/MM/yyyy');
-    const serif = 'serif';
-    Widget row(String k, String v, {Color? c, bool last = false, double size = 17, FontWeight w = FontWeight.w500}) => Container(
+        Widget row(String k, String v, {Color? c, bool last = false, double size = 17, FontWeight w = FontWeight.w500}) => Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: kRuleSoft))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
         Expanded(child: Text(k, style: const TextStyle(fontSize: 14, color: kInkSoft))),
-        Text(v, style: TextStyle(fontFamily: serif, fontSize: size, fontWeight: w, color: c ?? kInk)),
+        Text(v, style: TextStyle(fontFamily: kFontSerif, fontSize: size, fontWeight: w, color: c ?? kInk)),
       ]),
     );
     Widget paper(Widget child) => Container(
@@ -820,7 +819,7 @@ class _StatsPageState extends State<StatsPage> {
     );
     Widget mini(String k, String v) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(k, style: const TextStyle(fontSize: 11, color: kInkFaint)),
-      Text(v, style: const TextStyle(fontFamily: serif, fontSize: 18, fontWeight: FontWeight.w500, color: kInk)),
+      Text(v, style: const TextStyle(fontFamily: kFontSerif, fontSize: 18, fontWeight: FontWeight.w500, color: kInk)),
     ]));
     return Scaffold(
       appBar: AppBar(title: const Text('Thống kê & Nhiên liệu'), actions: [Padding(padding: const EdgeInsets.only(right: 4), child: eyeBtn(color: kCream, size: 24))]),
@@ -836,7 +835,7 @@ class _StatsPageState extends State<StatsPage> {
           Container(
             padding: const EdgeInsets.only(bottom: 6),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kInk))),
-            child: Text('Tháng ${widget.month.month} / ${widget.month.year}', style: const TextStyle(fontFamily: serif, fontSize: 20, fontWeight: FontWeight.w500, color: kRedInk)),
+            child: Text('Tháng ${widget.month.month} / ${widget.month.year}', style: const TextStyle(fontFamily: kFontSerif, fontSize: 20, fontWeight: FontWeight.w500, color: kRedInk)),
           ),
           row('Số ngày chạy', '${p.days}'),
           row('Số chuyến', hideMoney.value ? '****' : '${p.trips}'),
@@ -858,7 +857,7 @@ class _StatsPageState extends State<StatsPage> {
           const Divider(height: 1, thickness: 1, color: kInk),
           Padding(padding: const EdgeInsets.only(top: 10, bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
             const Expanded(child: Text('TỔNG', style: TextStyle(fontSize: 12, letterSpacing: 0.7, color: kInkFaint))),
-            Text(vndH(p.tong), style: const TextStyle(fontFamily: serif, fontSize: 28, fontWeight: FontWeight.w500, color: kRedInk)),
+            Text(vndH(p.tong), style: const TextStyle(fontFamily: kFontSerif, fontSize: 28, fontWeight: FontWeight.w500, color: kRedInk)),
           ])),
         ])),
         paper(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -866,7 +865,7 @@ class _StatsPageState extends State<StatsPage> {
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kInk))),
             child: Row(children: [
               IconButton(icon: const Icon(Icons.chevron_left, color: kInkFaint), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month - 1, 26))),
-              Expanded(child: Text('${df.format(s)} → ${df.format(e)}', textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: kInk))),
+              Expanded(child: Text('${df.format(s)} → ${df.format(e)}', textAlign: TextAlign.center, style: const TextStyle(fontFamily: kFontMono, fontSize: 12, color: kInk))),
               IconButton(icon: const Icon(Icons.chevron_right, color: kInkFaint), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month + 1, 26))),
             ]),
           ),
@@ -886,7 +885,7 @@ class _StatsPageState extends State<StatsPage> {
             return Container(
               decoration: BoxDecoration(border: i == inP.length - 1 ? null : const Border(bottom: BorderSide(color: kRuleSoft))),
               child: Row(children: [
-                SizedBox(width: 44, child: Text(f.date.length >= 10 ? '${f.date.substring(8, 10)}/${f.date.substring(5, 7)}' : f.date, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: kInkSoft))),
+                SizedBox(width: 44, child: Text(f.date.length >= 10 ? '${f.date.substring(8, 10)}/${f.date.substring(5, 7)}' : f.date, style: const TextStyle(fontFamily: kFontMono, fontSize: 12, color: kInkSoft))),
                 Expanded(child: Text('Đổ ${fmtNum(f.liters)} L · chạy ${fmtNum(f.km)} km', style: const TextStyle(fontSize: 13, color: kInk))),
                 Text('${good ? '+' : ''}${f.delta.toStringAsFixed(2)} L', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: good ? const Color(0xFF2F6B4F) : kRedInk)),
                 IconButton(icon: const Icon(Icons.delete_outline, size: 18, color: kInkFaint), onPressed: () async { await DB.deleteFuel(f.id!); load(); }),

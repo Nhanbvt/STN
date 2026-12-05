@@ -4,7 +4,7 @@ import 'spx_capture.dart';
 import 'spx_pending.dart';
 import 'db.dart';
 
-const kRed = Color(0xFFE8590C);
+const kRed = Color(0xFFB8470A);
 const kOrange = Color(0xFFFF7043);
 
 class SpxSettingsPage extends StatefulWidget {

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 /// Bảng màu "sổ giấy": nền giấy ấm, mực xanh đen, đỏ mực.
+/// Font nhúng trong assets/fonts (workflow tự tải khi build).
+const kFontBody = 'BeVietnamPro';
+const kFontSerif = 'Newsreader';
+const kFontMono = 'IBMPlexMono';
 const kPaper = Color(0xFFF2ECDF);
 const kPaperCard = Color(0xFFFFFCF5);
 const kInk = Color(0xFF1F2933);
@@ -8,8 +12,10 @@ const kInkSoft = Color(0xFF4A5560);
 const kInkFaint = Color(0xFF7A7468);
 const kRule = Color(0xFFC9C0AE);
 const kRuleSoft = Color(0xFFDDD4C2);
-const kRedInk = Color(0xFFE8590C);
-const kRedDark = Color(0xFFA63D05);
+const kBrand = Color(0xFFE8590C); // cam logo: nền thanh tiêu đề, chữ lớn
+/// Cam đậm hơn một chút: chữ nhỏ trên nền giấy và nút (tương phản ≥ 4,5:1).
+const kRedInk = Color(0xFFB8470A);
+const kRedDark = Color(0xFF8A3304);
 const kCream = Color(0xFFFFF8F0);
 
 ThemeData buildAppTheme() {
@@ -33,15 +39,17 @@ ThemeData buildAppTheme() {
   final shape4 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
   return ThemeData(
     useMaterial3: true,
+    fontFamily: kFontBody,
     colorScheme: scheme,
     scaffoldBackgroundColor: kPaper,
     dividerColor: kRuleSoft,
     appBarTheme: const AppBarTheme(
-      backgroundColor: kRedInk,
+      backgroundColor: kBrand,
       foregroundColor: kCream,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      titleTextStyle: TextStyle(fontFamily: kFontSerif, fontSize: 22, fontWeight: FontWeight.w500, color: kCream),
     ),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
       backgroundColor: kRedInk, foregroundColor: kCream, minimumSize: const Size(64, 48), shape: shape4)),

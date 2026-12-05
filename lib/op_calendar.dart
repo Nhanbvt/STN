@@ -3,7 +3,7 @@ import 'app_theme.dart';
 import 'db.dart';
 import 'holidays.dart';
 
-const _kRed = Color(0xFFE8590C);
+const _kRed = Color(0xFFB8470A);
 const kHolidayColor = Color(0xFF8E24AA);
 String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
@@ -103,8 +103,8 @@ class _CalendarPageState extends State<CalendarPage> {
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month - 1)), icon: const Icon(Icons.chevron_left, color: kInkFaint)),
             Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text('Tháng ${m.month} ', style: const TextStyle(fontFamily: 'serif', fontSize: 26, fontWeight: FontWeight.w500, color: kInk)),
-              Text('${m.year}', style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: kInkFaint)),
+              Text('Tháng ${m.month} ', style: const TextStyle(fontFamily: kFontSerif, fontSize: 26, fontWeight: FontWeight.w500, color: kInk)),
+              Text('${m.year}', style: const TextStyle(fontFamily: kFontMono, fontSize: 13, color: kInkFaint)),
             ]),
             IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month + 1)), icon: const Icon(Icons.chevron_right, color: kInkFaint)),
           ]),
@@ -121,7 +121,7 @@ class _CalendarPageState extends State<CalendarPage> {
         ])),
         const SizedBox(height: 10),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
-          for (final d in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) Expanded(child: Center(child: Text(d, style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: d == 'CN' ? kRedInk : kInkFaint)))),
+          for (final d in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) Expanded(child: Center(child: Text(d, style: TextStyle(fontFamily: kFontMono, fontSize: 11, color: d == 'CN' ? kRedInk : kInkFaint)))),
         ])),
         const SizedBox(height: 6),
         Expanded(child: GridView.count(crossAxisCount: 7, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0), mainAxisSpacing: 0, children: [
@@ -144,7 +144,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4), border: h && n > 0 ? Border.all(color: kInk, width: 2) : (!h && n == 0 ? Border.all(color: kRuleSoft) : null)),
                 padding: const EdgeInsets.all(2),
                 child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('$d', style: TextStyle(fontFamily: 'serif', fontSize: 17, fontWeight: FontWeight.w500, color: light ? kCream : kInkSoft)),
+                  Text('$d', style: TextStyle(fontFamily: kFontSerif, fontSize: 17, fontWeight: FontWeight.w500, color: light ? kCream : kInkSoft)),
                   // Ô lễ tương lai chỉ hiện "Lễ", không hiện số công (chưa cộng vào "Đã có").
                   if (h) Text((n > 0 && !future) ? 'Lễ ${_fmt(c)}c' : 'Lễ', style: const TextStyle(fontSize: 10, color: kCream, fontWeight: FontWeight.w600))
                   else if (n > 0) Text('$n cuốc', style: const TextStyle(fontSize: 10, color: kCream)),

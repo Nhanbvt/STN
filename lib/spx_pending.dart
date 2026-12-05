@@ -4,7 +4,7 @@ import 'db.dart';
 import 'spx_parser.dart';
 import 'app_theme.dart';
 
-const kRed = Color(0xFFE8590C);
+const kRed = Color(0xFFB8470A);
 const kOrange = Color(0xFFFF7043);
 final _money = NumberFormat('#,###', 'vi_VN');
 String _vnd(num v) => '${_money.format(v.round())} đ';
@@ -178,11 +178,11 @@ class _PendingCardState extends State<_PendingCard> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: kRedInk, borderRadius: BorderRadius.circular(3)),
-                child: Text(dateLabel, style: const TextStyle(color: kCream, fontWeight: FontWeight.w600, fontSize: 12.5, fontFamily: 'monospace')),
+                child: Text(dateLabel, style: const TextStyle(color: kCream, fontWeight: FontWeight.w600, fontSize: 12.5, fontFamily: kFontMono)),
               ),
             ),
             const SizedBox(width: 6),
-            Expanded(child: Text(widget.trip.code, style: const TextStyle(fontSize: 12.5, color: kInkSoft, fontFamily: 'monospace'))),
+            Expanded(child: Text(widget.trip.code, style: const TextStyle(fontSize: 12.5, color: kInkSoft, fontFamily: kFontMono))),
           ]),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 4, children: [
@@ -215,7 +215,7 @@ class _PendingCardState extends State<_PendingCard> {
                 const SizedBox(width: 10),
                 Expanded(child: Text(stops[i].name.trim().isEmpty ? '—' : stops[i].name, softWrap: true, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: kInk, height: 1.25))),
                 const SizedBox(width: 8),
-                Text(stops[i].time.isEmpty ? '—' : stops[i].time, style: const TextStyle(fontSize: 11.5, color: kInkFaint, fontFamily: 'monospace')),
+                Text(stops[i].time.isEmpty ? '—' : stops[i].time, style: const TextStyle(fontSize: 11.5, color: kInkFaint, fontFamily: kFontMono)),
               ]),
             ),
           if (widget.trip.isIncomplete) ...[
@@ -263,7 +263,7 @@ class _PendingCardState extends State<_PendingCard> {
               ),
             ),
           ),
-          if (band != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Giá tính toán: ${_vnd(band.price)}', style: const TextStyle(fontSize: 17, color: kInk, fontWeight: FontWeight.w600, fontFamily: 'serif'))),
+          if (band != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Giá tính toán: ${_vnd(band.price)}', style: const TextStyle(fontSize: 17, color: kInk, fontWeight: FontWeight.w600, fontFamily: kFontSerif))),
           const SizedBox(height: 4),
           Row(children: [
             TextButton(onPressed: _skip, child: const Text('BỎ QUA', style: TextStyle(color: Colors.black54))),

@@ -105,7 +105,7 @@ class _PhonePageState extends State<PhonePage> {
                         ])),
                       ]),
                       if (c.phone.isNotEmpty) Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, runSpacing: 2, children: [
-                        Text(c.phone, style: ts.copyWith(color: g ? kInkFaint : kInk, fontWeight: FontWeight.w600, fontFamily: 'monospace')),
+                        Text(c.phone, style: ts.copyWith(color: g ? kInkFaint : kInk, fontWeight: FontWeight.w600, fontFamily: kFontMono)),
                         if (c.digits.isNotEmpty) ...[_act('📞 Gọi', g ? kInkFaint : const Color(0xFF2F6B4F), () => call(c.phone)), _act('💬 Nhắn tin', g ? kInkFaint : kInk, () => zalo(c.phone))],
                       ]),
                     ])));

@@ -14,7 +14,7 @@ import 'check_tien_prefs.dart';
 import 'check_tien_url.dart';
 import 'db.dart';
 
-const _kRed = Color(0xFFE8590C);
+const _kRed = Color(0xFFB8470A);
 const _kOrange = Color(0xFFFF7043);
 const _kBg = Color(0xFFF2ECDF);
 const _kGreen = Color(0xFF2E7D32);
@@ -328,7 +328,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
             child: Row(children: [
-              Expanded(child: SelectableText(_device, style: const TextStyle(fontFamily: 'monospace', fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: 1))),
+              Expanded(child: SelectableText(_device, style: const TextStyle(fontFamily: kFontMono, fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: 1))),
               IconButton(tooltip: 'Sao chép', onPressed: _copyDevice, icon: const Icon(Icons.copy, color: _kRed)),
             ]),
           ),
@@ -475,7 +475,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
           child: InkWell(
             onTap: _pickMonth,
             child: Column(children: [
-              Text('Tháng ${_month.month} / ${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'serif', fontWeight: FontWeight.w500, fontSize: 20, color: kInk)),
+              Text('Tháng ${_month.month} / ${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontFamily: kFontSerif, fontWeight: FontWeight.w500, fontSize: 20, color: kInk)),
               Text(
                 _isChot ? 'Bảng lương chốt · tự nhận tháng' : _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Có bản lưu · kiểm tra lại được' : 'Kiểm tra trực tiếp'),
                 textAlign: TextAlign.center,
@@ -525,7 +525,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
     final nLech = m.lech.length + m.saiNgay.length;
     Widget stat(String k, int v, Color c) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(k, style: const TextStyle(fontSize: 11, color: kInkFaint)),
-      Text('$v', style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w500, color: c)),
+      Text('$v', style: TextStyle(fontFamily: kFontSerif, fontSize: 22, fontWeight: FontWeight.w500, color: c)),
     ]));
     final segs = <(int, Color)>[(m.khop.length, _kGreen), (nLech, _kRed), (m.thieu.length, _kAmber)].where((e) => e.$1 > 0).toList();
     return Container(
@@ -534,11 +534,11 @@ class _CheckTienPageState extends State<CheckTienPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text('Tháng ${_month.month} / ${_month.year} · khớp'.toUpperCase(), style: const TextStyle(fontSize: 11, color: kInkFaint, letterSpacing: 0.7)),
-          Text('${m.khop.length}/${m.companyCount} trip', style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: kInkFaint)),
+          Text('${m.khop.length}/${m.companyCount} trip', style: const TextStyle(fontFamily: kFontMono, fontSize: 11, color: kInkFaint)),
         ]),
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('${m.pct}', style: const TextStyle(fontFamily: 'serif', fontSize: 52, height: 1.1, letterSpacing: -1, color: kInk)),
-          const Text('%', style: TextStyle(fontFamily: 'serif', fontSize: 26, color: kInkFaint)),
+          Text('${m.pct}', style: const TextStyle(fontFamily: kFontSerif, fontSize: 52, height: 1.1, letterSpacing: -1, color: kInk)),
+          const Text('%', style: TextStyle(fontFamily: kFontSerif, fontSize: 26, color: kInkFaint)),
         ]),
         const SizedBox(height: 4),
         if (segs.isNotEmpty) SizedBox(height: 8, child: Row(children: [
@@ -601,7 +601,7 @@ class _CheckTienPageState extends State<CheckTienPage> {
           collapsedBackgroundColor: kPaperCard,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          title: Text(title, style: TextStyle(fontFamily: 'serif', fontSize: 16, fontWeight: FontWeight.w500, color: color)),
+          title: Text(title, style: TextStyle(fontFamily: kFontSerif, fontSize: 16, fontWeight: FontWeight.w500, color: color)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
@@ -650,10 +650,10 @@ class _CheckTienPageState extends State<CheckTienPage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(color: _kRed, borderRadius: BorderRadius.circular(3)),
-                child: Text(dmy, style: const TextStyle(color: kCream, fontFamily: 'monospace', fontSize: 12)),
+                child: Text(dmy, style: const TextStyle(color: kCream, fontFamily: kFontMono, fontSize: 12)),
               ),
             const SizedBox(width: 6),
-            Expanded(child: Text(code, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: kInkSoft))),
+            Expanded(child: Text(code, style: const TextStyle(fontFamily: kFontMono, fontSize: 12, color: kInkSoft))),
           ]),
           if (kind == 'lech') ...[
             const SizedBox(height: 4),
