@@ -69,10 +69,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
-              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-                elevation: 0.6,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -120,10 +117,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
                 ),
               ),
               const SizedBox(height: 12),
-              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-                elevation: 0.6,
-                color: pending > 0 ? const Color(0xFFFFEBEE) : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape,
                 child: InkWell(
                   key: const ValueKey('spx-pending-entry'),
                   onTap: () async {
@@ -151,10 +145,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
                 ),
               ),
               const SizedBox(height: 12),
-              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-                elevation: 0.6,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape,
                 child: const Padding(
                   padding: EdgeInsets.fromLTRB(16, 14, 16, 16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -174,10 +165,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
               const SizedBox(height: 8),
               Center(child: TextButton(onPressed: () => SpxCapture.instance.openAppInfo(), child: const Text('Mở thông tin ứng dụng'))),
               const SizedBox(height: 8),
-              Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-                elevation: 0.6,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              Card(elevation: 0, color: kPaperCard, shape: kCardShape,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
                   child: Column(children: [
