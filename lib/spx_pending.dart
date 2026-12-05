@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'db.dart';
 import 'spx_parser.dart';
+import 'app_theme.dart';
 
-const kRed = Color(0xFFD32F2F);
+const kRed = Color(0xFFB3261E);
 const kOrange = Color(0xFFFF7043);
 final _money = NumberFormat('#,###', 'vi_VN');
 String _vnd(num v) => '${_money.format(v.round())} đ';
@@ -48,7 +49,7 @@ class _PendingTripsPageState extends State<PendingTripsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: const Color(0xFFF2ECDF),
       appBar: AppBar(title: const Text('Chuyến chờ xác nhận'), backgroundColor: kRed, foregroundColor: Colors.white, centerTitle: false),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -57,13 +58,13 @@ class _PendingTripsPageState extends State<PendingTripsPage> {
               : ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
                   Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: const Color(0xFFFFEBEE), borderRadius: BorderRadius.circular(12)),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: kRedInk.withValues(alpha: .6))),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const Icon(Icons.info_outline, color: kRed, size: 20),
                       const SizedBox(width: 8),
                       Expanded(child: Text(
                         'Đã lấy ${items.length} chuyến từ SPX Tài xế. Chọn loại hành trình và giá, rồi bấm Lưu. Mã đã có trong sổ thì đã bỏ qua.',
-                        style: const TextStyle(fontSize: 13, height: 1.35, color: Colors.black87),
+                        style: const TextStyle(fontSize: 12.5, height: 1.45, color: kInkSoft),
                       )),
                     ]),
                   ),
@@ -165,9 +166,9 @@ class _PendingCardState extends State<_PendingCard> {
     final ghep = widget.trip.ghepCount;
     final band = options.where((b) => b.id == bandId).firstOrNull;
     return Card(
-      elevation: 0.6,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      elevation: 0,
+      color: kPaperCard,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: const BorderSide(color: Color(0xFFD9CFBB))),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -175,40 +176,48 @@ class _PendingCardState extends State<_PendingCard> {
             InkWell(
               onTap: _pickDate,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(color: kOrange.withValues(alpha: .15), borderRadius: BorderRadius.circular(10)),
-                child: Text(dateLabel, style: const TextStyle(color: kRed, fontWeight: FontWeight.bold, fontSize: 13)),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: kRedInk, borderRadius: BorderRadius.circular(3)),
+                child: Text(dateLabel, style: const TextStyle(color: kCream, fontWeight: FontWeight.w600, fontSize: 12.5, fontFamily: 'monospace')),
               ),
             ),
             const SizedBox(width: 6),
-            Expanded(child: Text(widget.trip.code, style: TextStyle(fontSize: 13, color: Colors.grey.shade700, fontWeight: FontWeight.w600))),
+            Expanded(child: Text(widget.trip.code, style: const TextStyle(fontSize: 12.5, color: kInkSoft, fontFamily: 'monospace'))),
           ]),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 4, children: [
             if (ghep > 0)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: const Color(0xFFFFEBEE), borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(border: Border.all(color: kRedInk), borderRadius: BorderRadius.circular(3)),
                 child: Text('Ghép $ghep điểm', style: const TextStyle(fontSize: 11, color: kRed, fontWeight: FontWeight.w600)),
               ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(border: Border.all(color: kRule), borderRadius: BorderRadius.circular(3)),
               child: Text(widget.trip.stations.isEmpty ? '${stops.length} Trạm' : widget.trip.stations, style: const TextStyle(fontSize: 11, color: Colors.black54)),
             ),
           ]),
           const SizedBox(height: 8),
-          Text(
-            stops.map((s) => s.name).where((n) => n.trim().isNotEmpty).join(' → '),
-            softWrap: true,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.3),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            stops.map((s) => s.time.isEmpty ? '—' : s.time).join('  ·  '),
-            softWrap: true,
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-          ),
+          for (var i = 0; i < stops.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == 0 ? kInk : (i == stops.length - 1 ? kRedInk : Colors.transparent),
+                    border: Border.all(color: i == stops.length - 1 ? kRedInk : kInk, width: 2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(stops[i].name.trim().isEmpty ? '—' : stops[i].name, softWrap: true, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: kInk, height: 1.25))),
+                const SizedBox(width: 8),
+                Text(stops[i].time.isEmpty ? '—' : stops[i].time, style: const TextStyle(fontSize: 11.5, color: kInkFaint, fontFamily: 'monospace')),
+              ]),
+            ),
           if (widget.trip.isIncomplete) ...[
             const SizedBox(height: 8),
             Text(
@@ -218,24 +227,32 @@ class _PendingCardState extends State<_PendingCard> {
             ),
           ],
           const SizedBox(height: 10),
-          const Text('Loại hành trình', style: TextStyle(fontSize: 12, color: Colors.black54)),
+          const Text('Loại hành trình', style: TextStyle(fontSize: 12, color: kInkFaint)),
           const SizedBox(height: 6),
-          Wrap(spacing: 6, children: [
-            for (final r in routeTypes)
-              ChoiceChip(
-                label: Text(r, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: route == r ? Colors.white : Colors.black87)),
-                selected: route == r,
-                selectedColor: kRed,
-                backgroundColor: Colors.grey.shade100,
-                showCheckmark: false,
-                visualDensity: VisualDensity.compact,
-                side: BorderSide(color: route == r ? kRed : Colors.grey.shade300),
-                onSelected: (_) => setState(() { route = r; bandId = null; }),
-              ),
-          ]),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: kInk)),
+            child: Row(children: [
+              for (var i = 0; i < routeTypes.length; i++)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() { route = routeTypes[i]; bandId = null; }),
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: route == routeTypes[i] ? kInk : kPaperCard,
+                        border: i > 0 ? const Border(left: BorderSide(color: kInk)) : null,
+                      ),
+                      child: Text(routeTypes[i], style: TextStyle(fontSize: 13, fontWeight: route == routeTypes[i] ? FontWeight.w600 : FontWeight.w400, color: route == routeTypes[i] ? kCream : kInk)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
           const SizedBox(height: 10),
           InputDecorator(
-            decoration: const InputDecoration(labelText: 'Khoảng cách / giá', isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4)),
+            decoration: const InputDecoration(labelText: 'Khoảng cách / giá', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4)),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<int>(
                 isExpanded: true,
@@ -246,7 +263,7 @@ class _PendingCardState extends State<_PendingCard> {
               ),
             ),
           ),
-          if (band != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Giá tính toán: ${_vnd(band.price)}', style: const TextStyle(fontSize: 16, color: Colors.blue, fontWeight: FontWeight.bold))),
+          if (band != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Giá tính toán: ${_vnd(band.price)}', style: const TextStyle(fontSize: 17, color: kInk, fontWeight: FontWeight.w600, fontFamily: 'serif'))),
           const SizedBox(height: 4),
           Row(children: [
             TextButton(onPressed: _skip, child: const Text('BỎ QUA', style: TextStyle(color: Colors.black54))),

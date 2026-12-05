@@ -3,7 +3,7 @@ import 'spx_capture.dart';
 import 'spx_pending.dart';
 import 'db.dart';
 
-const kRed = Color(0xFFD32F2F);
+const kRed = Color(0xFFB3261E);
 const kOrange = Color(0xFFFF7043);
 
 class SpxSettingsPage extends StatefulWidget {
@@ -63,7 +63,7 @@ class _SpxSettingsPageState extends State<SpxSettingsPage> with WidgetsBindingOb
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: const Color(0xFFF2ECDF),
       appBar: AppBar(title: const Text('Tự lấy chuyến từ SPX'), backgroundColor: kRed, foregroundColor: Colors.white, centerTitle: false),
       body: _loading
           ? const Center(child: CircularProgressIndicator())

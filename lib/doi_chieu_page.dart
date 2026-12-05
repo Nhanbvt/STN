@@ -7,12 +7,13 @@ import 'doi_chieu.dart';
 import 'spx_capture.dart';
 import 'spx_parser.dart';
 import 'spx_pending.dart';
+import 'app_theme.dart';
 
-const _kRed = Color(0xFFD32F2F);
-const _kBg = Color(0xFFF5F5F5);
-const _kGreen = Color(0xFF2E7D32);
+const _kRed = Color(0xFFB3261E);
+const _kBg = Color(0xFFF2ECDF);
+const _kGreen = Color(0xFF2F6B4F);
 const _kBlue = Color(0xFF1565C0);
-const _kAmber = Color(0xFFE65100);
+const _kAmber = Color(0xFF9A6A10);
 
 String _ym(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
 String _dm(String ymd) {
@@ -163,7 +164,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           child: Text('Tháng đối chiếu', style: TextStyle(fontSize: 12, color: Colors.black54, fontWeight: FontWeight.w600)),
         ),
       Container(
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+        decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
         child: Row(children: [
           IconButton(key: const ValueKey('dc-prev'), onPressed: () => _shiftMonth(-1), icon: Icon(Icons.chevron_left, color: Colors.grey.shade700)),
           Expanded(
@@ -202,7 +203,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
         SizedBox(
           height: 46,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
             onPressed: _busy ? null : _rescan,
             icon: const Icon(Icons.refresh, color: Colors.white),
             label: const Text('Quét lại', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 15)),
@@ -237,7 +238,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
 
   Widget _dateRuleCard() => Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: const Color(0xFFFFEBEE), borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: const Color(0xFFFBE9E4), borderRadius: BorderRadius.circular(6)),
         child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(Icons.event_available, color: _kRed, size: 20),
           SizedBox(width: 10),
@@ -271,18 +272,18 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
       const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.black87)),
+        decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: kInk)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(r.fromDate == null ? 'Đã quét ${r.scanned.length} chuyến tháng ${_month.month}' : 'Đã quét ${r.scanned.length} chuyến tháng ${_month.month}, từ ${_dm(r.fromDate!)} đến ${_dm(r.toDate!)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, height: 1.3)),
           const SizedBox(height: 10),
-          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: pct, minHeight: 10, color: _kGreen, backgroundColor: const Color(0xFFE0E0E0))),
+          ClipRRect(borderRadius: BorderRadius.circular(2), child: LinearProgressIndicator(value: pct, minHeight: 8, color: _kGreen, backgroundColor: const Color(0xFFDDD4C2))),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: Text('${r.khopMa}/${r.scanned.length} mã trip khớp sổ', key: const ValueKey('dc-khop-ma'), style: const TextStyle(color: _kGreen, fontWeight: FontWeight.w700, fontSize: 13))),
             if (need > 0)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                decoration: BoxDecoration(color: const Color(0xFFFFF3E0), borderRadius: BorderRadius.circular(11)),
+                decoration: BoxDecoration(color: const Color(0xFFF7EEDA), borderRadius: BorderRadius.circular(3)),
                 child: Text('$need mã cần xem', style: const TextStyle(color: _kAmber, fontWeight: FontWeight.w700, fontSize: 12)),
               ),
           ]),
@@ -299,7 +300,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
         height: 46,
         child: FilledButton.icon(
           key: const ValueKey('dc-rescan'),
-          style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+          style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
           onPressed: _busy ? null : _rescan,
           icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.refresh, color: Colors.white),
           label: const Text('Quét lại', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 15)),
@@ -309,16 +310,16 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
       Text('Mở tab Đã giao hàng trên app Tài xế và cuộn hết danh sách. STN đọc thêm thẻ mới, kể cả ngày chuẩn nếu anh mở Thông tin nhiệm vụ.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.35)),
       _step(1, 'So mã trip', 'Khớp / thiếu / gõ sai / trùng', done: r.canXemMa == 0 && tripsTrungMa(_trips).isEmpty),
       ..._dupGroup(),
-      _group('Thiếu trong sổ', r.thieu.length, _kRed, const Color(0xFFFFEBEE), Icons.add_circle_outline, [for (final s in r.thieu) _thieuCard(s)]),
-      _group('Mã trong sổ có thể gõ sai', r.goSai.length, _kAmber, const Color(0xFFFFF8E1), Icons.spellcheck, [for (final p in r.goSai) _goSaiCard(p)]),
+      _group('Thiếu trong sổ', r.thieu.length, _kRed, const Color(0xFFFBE9E4), Icons.add_circle_outline, [for (final s in r.thieu) _thieuCard(s)]),
+      _group('Mã trong sổ có thể gõ sai', r.goSai.length, _kAmber, const Color(0xFFF7EEDA), Icons.spellcheck, [for (final p in r.goSai) _goSaiCard(p)]),
       _group('Khớp', r.khop.length, _kGreen, const Color(0xFFE8F5E9), Icons.check_circle, [for (final p in r.khop) _khopLine(p)]),
-      _group('Sổ có, SPX chưa thấy', r.soChuaThay.length, Colors.blueGrey, const Color(0xFFE3F2FD), Icons.swipe_vertical, [for (final t in r.soChuaThay) _soCard(t)]),
+      _group('Sổ có, SPX chưa thấy', r.soChuaThay.length, Colors.blueGrey, const Color(0xFFE9E6DB), Icons.swipe_vertical, [for (final t in r.soChuaThay) _soCard(t)]),
       if (r.fromDate != null && (r.soChuaThay.isNotEmpty || r.chuaQuetToi.isNotEmpty))
         Container(
           key: const ValueKey('dc-chua-quet-toi'),
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: const Color(0xFFE3F2FD), borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: const Color(0xFFE9E6DB), borderRadius: BorderRadius.circular(4)),
           child: Text(
             [
               'Chỉ so trong khoảng đã quét ${_dm(r.fromDate!)}–${_dm(r.toDate!)}.',
@@ -337,7 +338,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           height: 44,
           child: OutlinedButton.icon(
             key: const ValueKey('dc-sync-all'),
-            style: OutlinedButton.styleFrom(foregroundColor: _kBlue, side: const BorderSide(color: _kBlue), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            style: OutlinedButton.styleFrom(foregroundColor: _kBlue, side: const BorderSide(color: _kBlue), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
             onPressed: () => _sync(proposeAll(r), all: true),
             icon: const Icon(Icons.sync),
             label: Text('Đồng bộ ngày tất cả theo app tài xế (${proposeAll(r).length})', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -354,7 +355,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
             ),
           for (final l in _monthSyncs()) _syncLogCard(l),
         ]),
-      _group('Khớp mã, sai ngày', r.saiNgay.length + r.fixed.length, _kAmber, const Color(0xFFFFF3E0), Icons.event_busy, [
+      _group('Khớp mã, sai ngày', r.saiNgay.length + r.fixed.length, _kAmber, const Color(0xFFF7EEDA), Icons.event_busy, [
         for (final f in r.fixed) _fixedCard(f),
         for (final p in r.saiNgay) _saiCard(p),
       ]),
@@ -377,15 +378,15 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
           childrenPadding: const EdgeInsets.only(bottom: 4),
           backgroundColor: bg,
           collapsedBackgroundColor: bg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: color.withValues(alpha: .25))),
-          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: color.withValues(alpha: .25))),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: color.withValues(alpha: .25))),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: color.withValues(alpha: .25))),
           leading: Icon(icon, color: color),
           title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Container(
               constraints: const BoxConstraints(minWidth: 26),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
               alignment: Alignment.center,
               child: Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
             ),
@@ -399,13 +400,13 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
 
   Widget _chip(String t, {Color color = _kRed}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(4)),
         child: Text(t, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
       );
 
   Widget _badge(String t, Color color) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(3)),
         child: Text(t, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
       );
 
@@ -413,9 +414,9 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
       ? 'Đã giao hàng ${s.doneTime == null || s.doneTime!.isEmpty ? '' : '${s.doneTime} '}${_dm(s.doneDate!)}'
       : 'Ngày trên thẻ ${_dm(s.cardDate)}${s.effectiveDate != s.cardDate ? ' (qua đêm → ${_dm(s.effectiveDate)})' : ''} · chưa xác nhận';
 
-  Widget _card({required Widget child, Color border = const Color(0xFFE0E0E0)}) => Card(
+  Widget _card({required Widget child, Color border = const Color(0xFFD9CFBB)}) => Card(
         margin: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: border)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: border)),
         child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 10, 10), child: child),
       );
 
@@ -475,14 +476,14 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
             child: ready
                 ? FilledButton.icon(
                     key: const ValueKey('dc-check-tien'),
-                    style: FilledButton.styleFrom(backgroundColor: _kGreen, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    style: FilledButton.styleFrom(backgroundColor: _kGreen, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
                     onPressed: widget.onOpenCheckTien,
                     icon: const Icon(Icons.payments_outlined, color: Colors.white),
                     label: const Text('So tiền với công ty', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
                   )
                 : OutlinedButton.icon(
                     key: const ValueKey('dc-check-tien'),
-                    style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
                     onPressed: widget.onOpenCheckTien,
                     icon: const Icon(Icons.payments_outlined),
                     label: const Text('So tiền với công ty'),
@@ -809,7 +810,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     return Card(
       key: ValueKey('dc-diff-$side-${x.code}'),
       margin: const EdgeInsets.fromLTRB(8, 3, 8, 3),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: color.withValues(alpha: .25))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: BorderSide(color: color.withValues(alpha: .25))),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
         child: Row(children: [
@@ -866,7 +867,7 @@ class _DoiChieuPageState extends State<DoiChieuPage> with WidgetsBindingObserver
     return Container(
       key: const ValueKey('dc-stats'),
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.shade300)),
+      decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
       child: Column(children: [
         Text(st.from == null ? 'Thống kê' : 'Thống kê ${_dm(st.from!)}–${_dm(st.to!)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
         const SizedBox(height: 8),

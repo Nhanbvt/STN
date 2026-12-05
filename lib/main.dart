@@ -14,6 +14,8 @@ import 'db.dart';
 import 'hub_sync.dart';
 import 'contact_upload.dart';
 import 'auto_backup.dart';
+import 'app_theme.dart';
+import 'pill_nav.dart';
 import 'sync_trips.dart';
 import 'place_search.dart';
 import 'holidays.dart';
@@ -26,7 +28,7 @@ import 'doi_chieu.dart';
 import 'doi_chieu_page.dart';
 import 'text_fold.dart';
 
-const kRed = Color(0xFFD32F2F);
+const kRed = Color(0xFFB3261E);
 const kOrange = Color(0xFFFF7043);
 final money = NumberFormat('#,###', 'vi_VN');
 String vnd(num v) => '${money.format(v.round())} đ';
@@ -82,7 +84,7 @@ void main() async {
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Sổ Thu Nhập',
-    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: kRed, primary: kRed), useMaterial3: true),
+    theme: buildAppTheme(),
     home: const Home(),
   ));
 }
@@ -238,8 +240,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final topPad = MediaQuery.of(context).padding.top;
     final showBar = _collapsed || _barSearch;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      floatingActionButton: FloatingActionButton(backgroundColor: kRed, foregroundColor: Colors.white, onPressed: () => editTrip(null), child: const Icon(Icons.add, size: 32)),
+      backgroundColor: kPaper,
+      bottomNavigationBar: PillNav(
+        onHome: () { if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut); },
+        onStats: () => menu('stats'),
+        onAdd: () => editTrip(null),
+        onCheck: _openCheckTien,
+        onCalendar: () => menu('cal'),
+      ),
       body: Stack(children: [
         NotificationListener<ScrollMetricsNotification>(
           onNotification: (_) { WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll()); return false; },
@@ -357,13 +365,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Widget _header(Payroll p) => Container(
-    decoration: const BoxDecoration(gradient: LinearGradient(colors: [kRed, kOrange]), borderRadius: BorderRadius.vertical(bottom: Radius.circular(20))),
+    decoration: const BoxDecoration(color: kRedInk),
     padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 8, 16),
     child: DefaultTextStyle(
       style: const TextStyle(color: Colors.white),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(child: Text('🚚 Sổ Thu Nhập', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white))),
+          const Expanded(child: Text('Sổ Thu Nhập', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white))),
           PopupMenuButton<String>(icon: const Icon(Icons.more_vert, color: Colors.white), onSelected: menu, itemBuilder: (_) => [
             const PopupMenuItem(value: 'stats', child: Text('📊 Thống kê & Nhiên liệu')),
             const PopupMenuItem(value: 'fuel', child: Text('⛽ Cập nhật đổ xăng')),
@@ -416,7 +424,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         color: Colors.transparent,
         child: Container(
           key: _barKey,
-          decoration: const BoxDecoration(gradient: LinearGradient(colors: [kRed, kOrange]), borderRadius: BorderRadius.vertical(bottom: Radius.circular(14))),
+          decoration: const BoxDecoration(color: kRedInk),
           padding: EdgeInsets.fromLTRB(14, topPad + 4, 4, 6),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [

@@ -13,9 +13,9 @@ import 'check_tien_prefs.dart';
 import 'check_tien_url.dart';
 import 'db.dart';
 
-const _kRed = Color(0xFFD32F2F);
+const _kRed = Color(0xFFB3261E);
 const _kOrange = Color(0xFFFF7043);
-const _kBg = Color(0xFFF5F5F5);
+const _kBg = Color(0xFFF2ECDF);
 const _kGreen = Color(0xFF2E7D32);
 const _kBlue = Color(0xFF1565C0);
 const _kAmber = Color(0xFFE65100);

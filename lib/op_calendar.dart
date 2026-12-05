@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 import 'holidays.dart';
 
-const _kRed = Color(0xFFD32F2F);
+const _kRed = Color(0xFFB3261E);
 const kHolidayColor = Color(0xFF8E24AA);
 String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
