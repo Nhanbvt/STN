@@ -20,6 +20,18 @@ jobs:
           N=$(( ${{ github.run_number }} + 1 ))
           echo "BUILD=$N" >> "$GITHUB_ENV"
           echo "VER=$((1 + N / 100)).$(((N / 10) % 10)).$((N % 10))" >> "$GITHUB_ENV"
+      - name: Tải font (Be Vietnam Pro, Newsreader, IBM Plex Mono)
+        run: |
+          mkdir -p assets/fonts
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL -o assets/fonts/BeVietnamPro-Regular.ttf  "$B/bevietnampro/BeVietnamPro-Regular.ttf"
+          curl -fsSL -o assets/fonts/BeVietnamPro-Medium.ttf   "$B/bevietnampro/BeVietnamPro-Medium.ttf"
+          curl -fsSL -o assets/fonts/BeVietnamPro-SemiBold.ttf "$B/bevietnampro/BeVietnamPro-SemiBold.ttf"
+          curl -fsSL -o assets/fonts/BeVietnamPro-Bold.ttf     "$B/bevietnampro/BeVietnamPro-Bold.ttf"
+          curl -fsSL -o assets/fonts/IBMPlexMono-Regular.ttf   "$B/ibmplexmono/IBMPlexMono-Regular.ttf"
+          curl -fsSL -o assets/fonts/IBMPlexMono-Medium.ttf    "$B/ibmplexmono/IBMPlexMono-Medium.ttf"
+          curl -fsSL -o assets/fonts/Newsreader.ttf            "$B/newsreader/Newsreader%5Bopsz,wght%5D.ttf"
+          ls -la assets/fonts
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.27.1'
@@ -56,6 +68,18 @@ jobs:
           N=$(( ${{ github.run_number }} + 1 ))
           echo "BUILD=$N" >> "$GITHUB_ENV"
           echo "VER=$((1 + N / 100)).$(((N / 10) % 10)).$((N % 10))" >> "$GITHUB_ENV"
+      - name: Tải font (Be Vietnam Pro, Newsreader, IBM Plex Mono)
+        run: |
+          mkdir -p assets/fonts
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL -o assets/fonts/BeVietnamPro-Regular.ttf  "$B/bevietnampro/BeVietnamPro-Regular.ttf"
+          curl -fsSL -o assets/fonts/BeVietnamPro-Medium.ttf   "$B/bevietnampro/BeVietnamPro-Medium.ttf"
+          curl -fsSL -o assets/fonts/BeVietnamPro-SemiBold.ttf "$B/bevietnampro/BeVietnamPro-SemiBold.ttf"
+          curl -fsSL -o assets/fonts/BeVietnamPro-Bold.ttf     "$B/bevietnampro/BeVietnamPro-Bold.ttf"
+          curl -fsSL -o assets/fonts/IBMPlexMono-Regular.ttf   "$B/ibmplexmono/IBMPlexMono-Regular.ttf"
+          curl -fsSL -o assets/fonts/IBMPlexMono-Medium.ttf    "$B/ibmplexmono/IBMPlexMono-Medium.ttf"
+          curl -fsSL -o assets/fonts/Newsreader.ttf            "$B/newsreader/Newsreader%5Bopsz,wght%5D.ttf"
+          ls -la assets/fonts
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -90,9 +114,9 @@ jobs:
           name: Sổ Thu Nhập ${{ env.VER }}
           body: |
             [show] Bản mới:
-            • Check tiền: qua tháng mới vẫn kiểm tra trực tiếp được tháng trước khi trang công ty còn dữ liệu
-            • Chỉ so các chuyến đúng tháng đang chọn; trang hết dữ liệu tháng đó thì hiện bản đã lưu trên máy và ghi rõ
-            • Đọc được link bảng lương chốt mới, đủ mọi chuyến, tự nhận tháng của bảng
+            • Giao diện sổ giấy mới: màu cam theo logo, font chữ kiểu sổ, thanh điều hướng dạng viên thuốc
+            • Làm lại các màn Thống kê, Vị trí Hub, Số ĐT Hub, Thêm chuyến, Check tiền, Lịch vận hành
+            • Màn chính gọn hơn: Check tiền công ty và Đối chiếu SPX nằm trong menu ⋮
             • Dữ liệu cũ và lịch sử các tháng đã lưu giữ nguyên
           files: SoThuNhap-${{ env.VER }}.apk
           make_latest: true
