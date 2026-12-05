@@ -621,7 +621,7 @@ class _TripDialogState extends State<TripDialog> {
             focusNode: _fn.putIfAbsent(c, FocusNode.new),
             optionsBuilder: (v) => places.search(v.text),
             onSelected: (_) => setState(() {}),
-            fieldViewBuilder: (ctx, ctl, fn, _) => TextField(controller: ctl, focusNode: fn, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder())),
+            fieldViewBuilder: (ctx, ctl, fn, _) => TextField(controller: ctl, focusNode: fn, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: label, isDense: true)),
             optionsViewBuilder: (ctx, onSel, opts) => Align(alignment: Alignment.topLeft, child: Material(elevation: 4, child: SizedBox(width: 250, height: 200, child: ListView(children: [for (final o in opts) ListTile(dense: true, title: Text(o), onTap: () => onSel(o))])))),
           )),
           if (onRemove != null) IconButton(icon: const Icon(Icons.remove_circle, color: kRed), onPressed: onRemove),
@@ -632,28 +632,24 @@ class _TripDialogState extends State<TripDialog> {
   Widget build(BuildContext context) {
     // Giữ nguyên mức đã lưu: chỉ tự chọn lại khi bảng giá đã tải xong mà mức cũ không thuộc loại xe/hành trình đang chọn
     if (_loaded && !options.any((b) => b.id == bandId)) bandId = options.isEmpty ? null : options.first.id;
-    return AlertDialog(
-      title: Text((widget.trip == null || widget.asNew || widget.trip?.id == null) ? 'Thêm Chuyến' : 'Sửa Chuyến', style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
-      content: SizedBox(width: 400, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: date, readOnly: true, decoration: const InputDecoration(labelText: 'Ngày (YYYY-MM-DD)'), onTap: () async {
-          final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(date.text) ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
-          if (d != null) setState(() => date.text = ymd(d));
-        }),
-        const SizedBox(height: 8),
-        DropdownButtonFormField(value: route, decoration: const InputDecoration(labelText: 'Loại hành trình'), items: [for (final r in routeTypes) DropdownMenuItem(value: r, child: Text(r))], onChanged: (v) => setState(() => route = v!)),
-        const SizedBox(height: 12),
-        for (var i = 0; i < from.length; i++) placeField(from[i], i == 0 ? 'Nơi đi (điểm chính)' : 'Điểm đi ghép $i', i == 0 ? null : () => setState(() => from.removeAt(i))),
-        TextButton(onPressed: () => setState(() => from.add(TextEditingController())), child: const Text('+ GHÉP THÊM ĐIỂM ĐI')),
-        for (var i = 0; i < to.length; i++) placeField(to[i], i == 0 ? 'Nơi đến (điểm chính)' : 'Điểm đến ghép $i', i == 0 ? null : () => setState(() => to.removeAt(i))),
-        TextButton(onPressed: () => setState(() => to.add(TextEditingController())), child: const Text('+ GHÉP THÊM ĐIỂM ĐẾN')),
-        DropdownButtonFormField<int>(value: bandId, isExpanded: true, decoration: const InputDecoration(labelText: 'Khoảng cách'), items: [for (final b in options) DropdownMenuItem(value: b.id, child: Text('${b.label}: ${vnd(b.price)}${b.placeholder ? ' (tạm)' : ''}'))], onChanged: (v) => setState(() => bandId = v)),
-        const SizedBox(height: 10),
-        Text('Giá tính toán: ${vnd(price)}', style: const TextStyle(fontSize: 18, color: Colors.blue, fontWeight: FontWeight.bold)),
-        TextField(controller: note, decoration: const InputDecoration(labelText: 'Ghi chú / Mã trip')),
-      ]))),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('HUỶ')),
-        FilledButton(onPressed: () async {
+    Widget lab(String t) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t.toUpperCase(), style: const TextStyle(fontSize: 11, color: kInkFaint, letterSpacing: 0.7)));
+    Widget seg() => Container(
+      decoration: BoxDecoration(border: Border.all(color: kInk), borderRadius: BorderRadius.circular(4)),
+      clipBehavior: Clip.antiAlias,
+      child: Row(children: [
+        for (var i = 0; i < routeTypes.length; i++) Expanded(child: InkWell(
+          onTap: () => setState(() => route = routeTypes[i]),
+          child: Container(
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: route == routeTypes[i] ? kInk : kPaperCard, border: i == 0 ? null : const Border(left: BorderSide(color: kInk))),
+            child: Text(routeTypes[i], style: TextStyle(fontSize: 13, fontWeight: route == routeTypes[i] ? FontWeight.w600 : FontWeight.w400, color: route == routeTypes[i] ? kCream : kInk)),
+          ),
+        )),
+      ]),
+    );
+    Future<void> save() async {
+
           if (from.first.text.trim().isEmpty || to.first.text.trim().isEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nhập nơi đi và nơi đến')));
             return;
@@ -665,9 +661,47 @@ class _TripDialogState extends State<TripDialog> {
           }
           await DB.saveTrip(Trip(id: widget.trip?.id, date: date.text, route: route, vehicle: vehicle, from: from.map((c) => c.text.trim()).where((e) => e.isNotEmpty).toList(), to: to.map((c) => c.text.trim()).where((e) => e.isNotEmpty).toList(), bandId: bandId, note: note.text.trim()));
           if (context.mounted) Navigator.pop(context, true);
-        }, child: const Text('LƯU')),
-      ],
-    );
+            }
+    final isNew = (widget.trip == null || widget.asNew || widget.trip?.id == null);
+    return Dialog.fullscreen(backgroundColor: kPaper, child: Scaffold(
+      backgroundColor: kPaper,
+      appBar: AppBar(leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)), title: Text(isNew ? 'Thêm chuyến' : 'Sửa chuyến')),
+      body: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        lab('Ngày'),
+        TextField(controller: date, readOnly: true, decoration: const InputDecoration(suffixIcon: Icon(Icons.calendar_month_outlined, color: kInkFaint)), onTap: () async {
+          final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(date.text) ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
+          if (d != null) setState(() => date.text = ymd(d));
+        }),
+        const SizedBox(height: 16),
+        lab('Loại tuyến'),
+        seg(),
+        const SizedBox(height: 16),
+        lab('Điểm lấy hàng'),
+        for (var i = 0; i < from.length; i++) placeField(from[i], i == 0 ? 'Nơi đi (điểm chính)' : 'Điểm đi ghép $i', i == 0 ? null : () => setState(() => from.removeAt(i))),
+        TextButton(style: TextButton.styleFrom(alignment: Alignment.centerLeft, padding: EdgeInsets.zero, minimumSize: const Size(0, 44)), onPressed: () => setState(() => from.add(TextEditingController())), child: const Text('+ Thêm điểm ghép')),
+        const SizedBox(height: 4),
+        lab('Điểm giao hàng'),
+        for (var i = 0; i < to.length; i++) placeField(to[i], i == 0 ? 'Nơi đến (điểm chính)' : 'Điểm đến ghép $i', i == 0 ? null : () => setState(() => to.removeAt(i))),
+        TextButton(style: TextButton.styleFrom(alignment: Alignment.centerLeft, padding: EdgeInsets.zero, minimumSize: const Size(0, 44)), onPressed: () => setState(() => to.add(TextEditingController())), child: const Text('+ Thêm điểm ghép')),
+        const SizedBox(height: 4),
+        lab('Mức km'),
+        DropdownButtonFormField<int>(value: bandId, isExpanded: true, items: [for (final b in options) DropdownMenuItem(value: b.id, child: Text('${b.label}: ${vnd(b.price)}${b.placeholder ? ' (tạm)' : ''}'))], onChanged: (v) => setState(() => bandId = v)),
+        const SizedBox(height: 16),
+        lab('Mã trip / ghi chú'),
+        TextField(controller: note, style: const TextStyle(fontFamily: 'monospace', fontSize: 14)),
+      ])),
+      bottomNavigationBar: Container(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.of(context).padding.bottom),
+        decoration: const BoxDecoration(color: kPaperCard, border: Border(top: BorderSide(color: kRule))),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('Tạm tính', style: TextStyle(fontSize: 11, color: kInkFaint)),
+            Text(vnd(price), style: const TextStyle(fontFamily: 'serif', fontSize: 24, fontWeight: FontWeight.w500, color: kInk)),
+          ])),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 52), padding: const EdgeInsets.symmetric(horizontal: 28)), onPressed: save, child: const Text('Lưu chuyến', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+        ]),
+      ),
+    ));
   }
 }
 
@@ -769,41 +803,96 @@ class _StatsPageState extends State<StatsPage> {
     final tl = inP.fold<double>(0, (a, f) => a + f.liters), tk = inP.fold<double>(0, (a, f) => a + f.km);
     final delta = tk * dinhMuc / 100 - tl;
     final df = DateFormat('dd/MM/yyyy');
-    row(String k, String v, [Color? c]) => ListTile(dense: true, title: Text(k), trailing: Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: c)));
+    const serif = 'serif';
+    Widget row(String k, String v, {Color? c, bool last = false, double size = 17, FontWeight w = FontWeight.w500}) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: kRuleSoft))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Expanded(child: Text(k, style: const TextStyle(fontSize: 14, color: kInkSoft))),
+        Text(v, style: TextStyle(fontFamily: serif, fontSize: size, fontWeight: w, color: c ?? kInk)),
+      ]),
+    );
+    Widget paper(Widget child) => Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+      decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB)), boxShadow: const [BoxShadow(color: Color(0xFFD9CFBB), offset: Offset(0, 2))]),
+      child: child,
+    );
+    Widget mini(String k, String v) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(k, style: const TextStyle(fontSize: 11, color: kInkFaint)),
+      Text(v, style: const TextStyle(fontFamily: serif, fontSize: 18, fontWeight: FontWeight.w500, color: kInk)),
+    ]));
     return Scaffold(
-      appBar: AppBar(title: const Text('Thống kê & Nhiên liệu'), actions: [Padding(padding: const EdgeInsets.only(right: 12), child: eyeBtn(color: Colors.white, size: 26))]),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        Card(elevation: 0, color: kPaperCard, shape: kCardShape, child: Column(children: [
-          ListTile(title: Text('Tháng ${widget.month.month}/${widget.month.year}', style: const TextStyle(fontWeight: FontWeight.bold, color: kRed))),
+      appBar: AppBar(title: const Text('Thống kê & Nhiên liệu'), actions: [Padding(padding: const EdgeInsets.only(right: 4), child: eyeBtn(color: kCream, size: 24))]),
+      bottomNavigationBar: SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: FilledButton(
+          onPressed: () async { await showDialog(context: context, builder: (_) => const FuelDialog()); load(); },
+          child: const Text('Cập nhật đổ xăng', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+        ),
+      )),
+      body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        paper(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            padding: const EdgeInsets.only(bottom: 6),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kInk))),
+            child: Text('Tháng ${widget.month.month} / ${widget.month.year}', style: const TextStyle(fontFamily: serif, fontSize: 20, fontWeight: FontWeight.w500, color: kRedInk)),
+          ),
           row('Số ngày chạy', '${p.days}'),
           row('Số chuyến', hideMoney.value ? '****' : '${p.trips}'),
-          row('Ngày công', '${fmtNum(p.cong)}/${p.congChuan}'),
-          if (p.ngayLe > 0) row('Ngày lễ (mặc định 1 công/ngày)', '${p.ngayLe}', Colors.purple),
-          row('Tiền chuyến', vndH(p.tripMoney), Colors.blue),
-          Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: tripsByPricePanel(widget.trips)),
-          row('Tiền công (${fmtNum(p.congThuong)} công × ${vnd(p.donGia)})', vnd(p.luong)),
-          if (p.congTangCa > 0) row('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa), Colors.deepOrange),
-          if (p.congLeThem > 0) row('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe), Colors.purple),
-          row('TỔNG', vndH(p.tong), kRed),
+          row('Ngày công', '${fmtNum(p.cong)} / ${p.congChuan}'),
+          if (p.ngayLe > 0) row('Ngày lễ (mặc định 1 công/ngày)', '${p.ngayLe}', c: kRedInk),
+          row('Tiền chuyến', vndH(p.tripMoney), last: true),
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(color: kPaper, borderRadius: BorderRadius.circular(4)),
+            child: tripsByPricePanel(widget.trips),
+          ),
+          Container(decoration: const BoxDecoration(border: Border(top: BorderSide(color: kRuleSoft))), child: row('Tiền công (${fmtNum(p.congThuong)} công × ${vnd(p.donGia)})', vnd(p.luong), last: true)),
+          if (p.congTangCa > 0) row('Tăng ca (${fmtNum(p.congTangCa)} công x2)', vnd(p.tangCa), c: kRedInk),
+          if (p.congLeThem > 0) row('Làm ngày lễ (+${fmtNum(p.congLeThem)} công)', vnd(p.tienLe), c: kRedInk),
+          const SizedBox(height: 4),
+          const Divider(height: 3, thickness: 1, color: kInk),
+          const SizedBox(height: 3),
+          const Divider(height: 1, thickness: 1, color: kInk),
+          Padding(padding: const EdgeInsets.only(top: 10, bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            const Expanded(child: Text('TỔNG', style: TextStyle(fontSize: 12, letterSpacing: 0.7, color: kInkFaint))),
+            Text(vndH(p.tong), style: const TextStyle(fontFamily: serif, fontSize: 28, fontWeight: FontWeight.w500, color: kRedInk)),
+          ])),
         ])),
-        Card(elevation: 0, color: kPaperCard, shape: kCardShape, child: Column(children: [
-          ListTile(
-            leading: IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month - 1, 26))),
-            title: Text('⛽ ${df.format(s)} → ${df.format(e)}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
-            trailing: IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month + 1, 26))),
+        paper(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kInk))),
+            child: Row(children: [
+              IconButton(icon: const Icon(Icons.chevron_left, color: kInkFaint), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month - 1, 26))),
+              Expanded(child: Text('${df.format(s)} → ${df.format(e)}', textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: kInk))),
+              IconButton(icon: const Icon(Icons.chevron_right, color: kInkFaint), onPressed: () => setState(() => periodStart = DateTime(s.year, s.month + 1, 26))),
+            ]),
           ),
-          row('Tổng lít đổ', '${fmtNum(tl)} L'),
-          row('Tổng km chạy', '${fmtNum(tk)} KM'),
-          row('Định mức ($dinhMuc L/100km)', '${(tk * dinhMuc / 100).toStringAsFixed(2)} L'),
-          row(delta >= 0 ? 'Dư' : 'Thiếu', '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(2)} L', delta >= 0 ? Colors.green : kRed),
-          const Divider(),
-          for (final f in inP) ListTile(
-            dense: true,
-            title: Text('${f.date}:  Đổ ${fmtNum(f.liters)} L | Chạy ${fmtNum(f.km)} KM'),
-            subtitle: Text('${f.delta >= 0 ? '+' : ''}${f.delta.toStringAsFixed(2)} L', style: TextStyle(color: f.delta >= 0 ? Colors.green : kRed, fontWeight: FontWeight.bold)),
-            trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { await DB.deleteFuel(f.id!); load(); }),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kRuleSoft))),
+            child: Row(children: [
+              mini('Đổ', '${fmtNum(tl)} L'),
+              mini('Chạy', '${fmtNum(tk)} km'),
+              mini('Định mức', '${(tk * dinhMuc / 100).toStringAsFixed(0)} L'),
+            ]),
           ),
-          TextButton.icon(onPressed: () async { await showDialog(context: context, builder: (_) => const FuelDialog()); load(); }, icon: const Icon(Icons.add), label: const Text('Cập nhật đổ xăng')),
+          row(delta >= 0 ? 'Dư so với định mức' : 'Thiếu so với định mức', '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(2)} L', c: delta >= 0 ? const Color(0xFF2F6B4F) : kRedInk, size: 20, w: FontWeight.w600, last: inP.isEmpty),
+          for (var i = 0; i < inP.length; i++) () {
+            final f = inP[i];
+            final good = f.delta >= 0;
+            return Container(
+              decoration: BoxDecoration(border: i == inP.length - 1 ? null : const Border(bottom: BorderSide(color: kRuleSoft))),
+              child: Row(children: [
+                SizedBox(width: 44, child: Text(f.date.length >= 10 ? '${f.date.substring(8, 10)}/${f.date.substring(5, 7)}' : f.date, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: kInkSoft))),
+                Expanded(child: Text('Đổ ${fmtNum(f.liters)} L · chạy ${fmtNum(f.km)} km', style: const TextStyle(fontSize: 13, color: kInk))),
+                Text('${good ? '+' : ''}${f.delta.toStringAsFixed(2)} L', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: good ? const Color(0xFF2F6B4F) : kRedInk)),
+                IconButton(icon: const Icon(Icons.delete_outline, size: 18, color: kInkFaint), onPressed: () async { await DB.deleteFuel(f.id!); load(); }),
+              ]),
+            );
+          }(),
         ])),
       ]),
     );

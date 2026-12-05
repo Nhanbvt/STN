@@ -81,7 +81,7 @@ class _PhonePageState extends State<PhonePage> {
       bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 12), child: FilledButton(onPressed: () => edit(), child: const Text('Thêm số ĐT hub', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))))),
       body: Column(children: [
         HubRegionBar(value: region, onChanged: (v) => setState(() => region = v)),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 6), child: TextField(onChanged: (v) => setState(() => q = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Tìm hub / tên / số ĐT...')),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 6), child: TextField(onChanged: (v) => setState(() => q = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Tìm hub / tên / số ĐT...'))),
         Expanded(child: shown.isEmpty ? const Center(child: Text('Chưa có số ĐT. Bấm + để thêm.')) : ListView(padding: const EdgeInsets.only(bottom: 90), children: [
           for (final h in shown) () {
             final cs = sortActiveFirst(contactsOf(h));

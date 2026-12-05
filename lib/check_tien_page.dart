@@ -372,16 +372,21 @@ class _CheckTienPageState extends State<CheckTienPage> {
     return Scaffold(
       backgroundColor: _kBg,
       appBar: AppBar(
-        backgroundColor: _kRed,
-        foregroundColor: Colors.white,
         title: const Text('Check tiền công ty'),
         actions: [
           IconButton(tooltip: 'Cài đặt link', onPressed: () => setState(() => _settings = !_settings), icon: const Icon(Icons.settings_outlined)),
         ],
       ),
+      bottomNavigationBar: SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: FilledButton(
+          onPressed: _busy ? null : _check,
+          child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: kCream)) : const Text('Kiểm tra', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+        ),
+      )),
       body: Stack(children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           children: [
             if (_until != null)
               Padding(
@@ -404,15 +409,6 @@ class _CheckTienPageState extends State<CheckTienPage> {
             const SizedBox(height: 8),
             Text(_isChot ? 'Bảng lương chốt: app tự nhận tháng theo dữ liệu trong bảng và so trip theo mã. Tháng đã kiểm tra được lưu trên máy.' : 'Tháng nào cũng bấm Kiểm tra được khi trang công ty còn dữ liệu (khoảng 30 ngày gần nhất). Hết dữ liệu thì app hiện bản đã lưu trên máy.', style: TextStyle(fontSize: 11.5, height: 1.35, color: Colors.grey.shade700)),
             const SizedBox(height: 12),
-            SizedBox(
-              height: 44,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: _kRed, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                onPressed: _busy ? null : _check,
-                icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.fact_check, color: Colors.white),
-                label: const Text('Kiểm tra', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
-              ),
-            ),
             if (_status.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(_status, style: const TextStyle(color: _kAmber, height: 1.3)),
@@ -472,23 +468,23 @@ class _CheckTienPageState extends State<CheckTienPage> {
 
   Widget _monthBar() {
     return Container(
-      decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kInk))),
       child: Row(children: [
-        IconButton(onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
+        IconButton(onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left, color: kInkFaint)),
         Expanded(
           child: InkWell(
             onTap: _pickMonth,
             child: Column(children: [
-              Text('Tháng ${_month.month}/${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: _kRed)),
+              Text('Tháng ${_month.month} / ${_month.year}', textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'serif', fontWeight: FontWeight.w500, fontSize: 20, color: kInk)),
               Text(
-                _isChot ? 'Bảng lương chốt · tự nhận tháng' : _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Có bản lưu · kiểm tra lại được' : 'Chưa có bản lưu · kiểm tra trực tiếp'),
+                _isChot ? 'Bảng lương chốt · tự nhận tháng' : _isCurrentMonth ? 'Tháng hiện tại · kiểm tra trực tiếp' : (_savedMonths.contains(_ym(_month)) ? 'Có bản lưu · kiểm tra lại được' : 'Kiểm tra trực tiếp'),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: const TextStyle(fontSize: 11, color: kInkFaint),
               ),
             ]),
           ),
         ),
-        IconButton(onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
+        IconButton(onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right, color: kInkFaint)),
       ]),
     );
   }
@@ -526,29 +522,43 @@ class _CheckTienPageState extends State<CheckTienPage> {
 
   Widget _resultHeader() {
     final m = _match!;
-    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('${m.khop.length}/${m.companyCount} trip khớp', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(color: const Color(0xFFE8F5E9), borderRadius: BorderRadius.circular(20)),
-              child: Text('${m.pct}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: _kGreen)),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(value: m.companyCount == 0 ? 0 : m.khop.length / m.companyCount, minHeight: 10, color: _kGreen, backgroundColor: const Color(0xFFE0E0E0)),
-          ),
-          const SizedBox(height: 8),
-          Text('Tổng sổ ${_vnd(_payroll?.tong)}   ·   Công ty ${_vndD(_report!.totals.tongCong)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade800)),
-          if (_payroll != null && _report!.totals.tongCong != null)
-            Text('Lệch ${_vnd((_payroll!.tong) - _report!.totals.tongCong!)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kRed)),
+    final nLech = m.lech.length + m.saiNgay.length;
+    Widget stat(String k, int v, Color c) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(k, style: const TextStyle(fontSize: 11, color: kInkFaint)),
+      Text('$v', style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w500, color: c)),
+    ]));
+    final segs = <(int, Color)>[(m.khop.length, _kGreen), (nLech, _kRed), (m.thieu.length, _kAmber)].where((e) => e.$1 > 0).toList();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB)), boxShadow: const [BoxShadow(color: Color(0xFFD9CFBB), offset: Offset(0, 2))]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text('Tháng ${_month.month} / ${_month.year} · khớp'.toUpperCase(), style: const TextStyle(fontSize: 11, color: kInkFaint, letterSpacing: 0.7)),
+          Text('${m.khop.length}/${m.companyCount} trip', style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: kInkFaint)),
         ]),
-      ),
+        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Text('${m.pct}', style: const TextStyle(fontFamily: 'serif', fontSize: 52, height: 1.1, letterSpacing: -1, color: kInk)),
+          const Text('%', style: TextStyle(fontFamily: 'serif', fontSize: 26, color: kInkFaint)),
+        ]),
+        const SizedBox(height: 4),
+        if (segs.isNotEmpty) SizedBox(height: 8, child: Row(children: [
+          for (var i = 0; i < segs.length; i++) ...[
+            if (i > 0) const SizedBox(width: 2),
+            Expanded(flex: segs[i].$1, child: Container(decoration: BoxDecoration(color: segs[i].$2, borderRadius: BorderRadius.circular(2)))),
+          ],
+        ])),
+        const SizedBox(height: 12),
+        Row(children: [
+          stat('Khớp', m.khop.length, _kGreen),
+          stat('Lệch', nLech, _kRed),
+          stat('Thiếu', m.thieu.length, _kAmber),
+          stat('Chưa có', m.chuaCo.length, kInk),
+        ]),
+        const SizedBox(height: 10),
+        Text('Tổng sổ ${_vnd(_payroll?.tong)}  ·  Công ty ${_vndD(_report!.totals.tongCong)}', style: const TextStyle(fontSize: 12, color: kInkSoft)),
+        if (_payroll != null && _report!.totals.tongCong != null)
+          Text('Lệch ${_vnd((_payroll!.tong) - _report!.totals.tongCong!)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kRed)),
+      ]),
     );
   }
 
@@ -579,26 +589,26 @@ class _CheckTienPageState extends State<CheckTienPage> {
   }
 
   Widget _group(String title, int n, Color color, Color bg, IconData icon, List<Widget> kids) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(color: kPaperCard, borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFD9CFBB))),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           initiallyExpanded: title != 'Khớp tiền' && n > 0 && n <= 8,
-          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-          backgroundColor: bg,
-          collapsedBackgroundColor: bg,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+          backgroundColor: kPaperCard,
+          collapsedBackgroundColor: kPaperCard,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          leading: Icon(icon, color: color),
-          title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+          title: Text(title, style: TextStyle(fontFamily: 'serif', fontSize: 16, fontWeight: FontWeight.w500, color: color)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
-              child: Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(border: Border.all(color: color), borderRadius: BorderRadius.circular(3)),
+              child: Text('$n', style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12)),
             ),
-            const Icon(Icons.expand_more),
+            const Icon(Icons.expand_more, color: kInkFaint),
           ]),
           children: kids.isEmpty ? [const SizedBox(height: 4)] : kids,
         ),
@@ -612,10 +622,11 @@ class _CheckTienPageState extends State<CheckTienPage> {
   }
 
   Widget _noCodeLine(Trip t) {
-    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: kRuleSoft))),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${_dm(t.date)}  ·  ${t.fromText} > ${t.toText}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
           Text('Sổ ${_vnd(t.price)}  ·  chưa ghi mã trip nên không so được', style: const TextStyle(fontSize: 12.5)),
@@ -628,20 +639,21 @@ class _CheckTienPageState extends State<CheckTienPage> {
     final date = (p.company?.date ?? p.so?.date ?? '').split('-');
     final dmy = date.length == 3 ? '${date[2]}/${date[1]}' : '';
     final code = p.code;
-    return Card(elevation: 0, color: kPaperCard, shape: kCardShape, 
-      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: kRuleSoft))),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             if (dmy.isNotEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(color: _kOrange.withValues(alpha: .15), borderRadius: BorderRadius.circular(10)),
-                child: Text(dmy, style: const TextStyle(color: _kRed, fontWeight: FontWeight.bold, fontSize: 13)),
+                decoration: BoxDecoration(color: _kRed, borderRadius: BorderRadius.circular(3)),
+                child: Text(dmy, style: const TextStyle(color: kCream, fontFamily: 'monospace', fontSize: 12)),
               ),
             const SizedBox(width: 6),
-            Expanded(child: Text(code, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+            Expanded(child: Text(code, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: kInkSoft))),
           ]),
           if (kind == 'lech') ...[
             const SizedBox(height: 4),

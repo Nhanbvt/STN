@@ -99,15 +99,32 @@ class _CalendarPageState extends State<CalendarPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lịch vận hành')),
       body: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month - 1)), icon: const Icon(Icons.chevron_left)),
-          Text('Tháng ${m.month}/${m.year}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month + 1)), icon: const Icon(Icons.chevron_right)),
-        ]),
-        Text('Công chuẩn: $std  ·  Ngày lễ: ${p.ngayLe}  ·  Đã có: ${_fmt(p.cong)} công', style: const TextStyle(fontSize: 13, color: Colors.black54)),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month - 1)), icon: const Icon(Icons.chevron_left, color: kInkFaint)),
+            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Text('Tháng ${m.month} ', style: const TextStyle(fontFamily: 'serif', fontSize: 26, fontWeight: FontWeight.w500, color: kInk)),
+              Text('${m.year}', style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: kInkFaint)),
+            ]),
+            IconButton(onPressed: () => setState(() => m = DateTime(m.year, m.month + 1)), icon: const Icon(Icons.chevron_right, color: kInkFaint)),
+          ]),
+          Container(
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: kInk))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text.rich(TextSpan(style: const TextStyle(fontSize: 12, color: kInkSoft), children: [const TextSpan(text: 'Công chuẩn '), TextSpan(text: '$std', style: const TextStyle(fontWeight: FontWeight.w700))])),
+              Text.rich(TextSpan(style: const TextStyle(fontSize: 12, color: kInkSoft), children: [const TextSpan(text: 'Ngày lễ '), TextSpan(text: '${p.ngayLe}', style: const TextStyle(fontWeight: FontWeight.w700))])),
+              Text.rich(TextSpan(style: const TextStyle(fontSize: 12, color: kInkSoft), children: [const TextSpan(text: 'Đã có '), TextSpan(text: _fmt(p.cong), style: const TextStyle(fontWeight: FontWeight.w700)), const TextSpan(text: ' công')])),
+            ]),
+          ),
+        ])),
+        const SizedBox(height: 10),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
+          for (final d in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) Expanded(child: Center(child: Text(d, style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: d == 'CN' ? kRedInk : kInkFaint)))),
+        ])),
         const SizedBox(height: 6),
-        Row(children: [for (final d in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) Expanded(child: Center(child: Text(d, style: const TextStyle(fontWeight: FontWeight.bold))))]),
-        Expanded(child: GridView.count(crossAxisCount: 7, padding: const EdgeInsets.all(4), children: [
+        Expanded(child: GridView.count(crossAxisCount: 7, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0), mainAxisSpacing: 0, children: [
           for (var i = 0; i < lead; i++) const SizedBox(),
           for (var d = 1; d <= days; d++) () {
             final key = _ymd(DateTime(m.year, m.month, d));
@@ -116,7 +133,7 @@ class _CalendarPageState extends State<CalendarPage> {
             final future = h && key.compareTo(todayKey) > 0;
             final c = Payroll.congOfDay(ts, holiday: h, isNoiVung: _nv);
             final n = ts.length;
-            final color = h ? kHolidayColor : c >= 1 ? Colors.green : n > 0 ? Colors.orange : Colors.grey.shade200;
+            final color = h ? kRedInk : c >= 1 ? kInk : n > 0 ? const Color(0xFF6B7782) : kPaperCard;
             final light = h || n > 0;
             return GestureDetector(
               key: ValueKey('cal-$key'),
@@ -124,13 +141,13 @@ class _CalendarPageState extends State<CalendarPage> {
               child: Container(
                 alignment: Alignment.center,
                 margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8), border: h && n > 0 ? Border.all(color: Colors.amber, width: 2.5) : null),
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4), border: h && n > 0 ? Border.all(color: kInk, width: 2) : (!h && n == 0 ? Border.all(color: kRuleSoft) : null)),
                 padding: const EdgeInsets.all(2),
                 child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('$d', style: TextStyle(fontWeight: FontWeight.bold, color: light ? Colors.white : Colors.black)),
+                  Text('$d', style: TextStyle(fontFamily: 'serif', fontSize: 17, fontWeight: FontWeight.w500, color: light ? kCream : kInkSoft)),
                   // Ô lễ tương lai chỉ hiện "Lễ", không hiện số công (chưa cộng vào "Đã có").
-                  if (h) Text((n > 0 && !future) ? 'Lễ ${_fmt(c)}c' : 'Lễ', style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w600))
-                  else if (n > 0) Text('$n cuốc', style: const TextStyle(fontSize: 10, color: Colors.white)),
+                  if (h) Text((n > 0 && !future) ? 'Lễ ${_fmt(c)}c' : 'Lễ', style: const TextStyle(fontSize: 10, color: kCream, fontWeight: FontWeight.w600))
+                  else if (n > 0) Text('$n cuốc', style: const TextStyle(fontSize: 10, color: kCream)),
                 ])),
               ),
             );
@@ -139,10 +156,10 @@ class _CalendarPageState extends State<CalendarPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
           child: Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 4, children: [
-            _legend(Colors.orange, '1 cuốc Nội thành = 0.5 công'),
-            _legend(Colors.green, '≥2 cuốc hoặc Nội vùng = 1 công'),
-            _legend(kHolidayColor, 'Ngày lễ: nghỉ = 1 công (khi đã tới ngày), đi làm = công x3 (1 cuốc 1.5, ≥2 cuốc 3)'),
-            const Text('Nhấn giữ một ngày để đặt hoặc bỏ ngày lễ', style: TextStyle(fontSize: 12, color: Colors.black54, fontStyle: FontStyle.italic)),
+            _legend(const Color(0xFF6B7782), '1 cuốc Nội thành = 0.5 công'),
+            _legend(kInk, '≥2 cuốc hoặc Nội vùng = 1 công'),
+            _legend(kRedInk, 'Ngày lễ: nghỉ = 1 công (khi đã tới ngày), đi làm = công x3 (1 cuốc 1.5, ≥2 cuốc 3)'),
+            const Text('Nhấn giữ một ngày để đặt hoặc bỏ ngày lễ', style: TextStyle(fontSize: 12, color: kInkFaint, fontStyle: FontStyle.italic)),
           ]),
         ),
       ]),
