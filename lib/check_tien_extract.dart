@@ -129,7 +129,14 @@ const kCheckTienNetPatchJs = r'''
             else if (sample !== null && isFinite(Number(sample))) nums.push(c2);
           }
           if (codeCol < 0 || !nums.length) continue;
-          var feeCol = nums[nums.length - 1], kmCol = nums.length >= 2 ? nums[0] : -1;
+          // km = cột số đầu. Tiền = cột số có tổng lớn nhất (bỏ cột km): bảng có thêm cột "0,00 đ" (phụ phí) và cột đếm "1" sau cột tiền.
+          var kmCol = nums.length >= 2 ? nums[0] : -1, feeCol = nums[nums.length - 1], bestSum = -1;
+          for (var ni = 0; ni < nums.length; ni++) {
+            if (nums[ni] === kmCol) continue;
+            var colSum = 0, fv = cols[nums[ni]].full;
+            for (var rs = 0; rs < fv.length; rs++) { var nv = Number(fv[rs]); if (isFinite(nv)) colSum += Math.abs(nv); }
+            if (colSum > bestSum) { bestSum = colSum; feeCol = nums[ni]; }
+          }
           var by = window.__stnNet.byCode;
           for (var r3 = 0; r3 < n; r3++) {
             var code = cols[codeCol].full[r3];
@@ -470,8 +477,10 @@ CompanyTotals preferTotals(CompanyTotals a, CompanyTotals b) => totalsHasValues(
 
 double? _numAfterLabel(String body, String label, {bool allowTong = false}) {
   final escaped = RegExp.escape(label);
+  // Bảng lương chốt: nhãn "Lương tổng/chuyến/tăng ca" và số có thể nằm ở dòng kế tiếp.
+  final gap = (label.startsWith('Lương ') && label != 'Lương cơ bản') ? r'\s{0,6}' : r'[ \t]*';
   final re = RegExp(
-    escaped + r'[ \t]*[:\-]?[ \t]*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]+)?|[0-9]+(?:[.,][0-9]+)?|[0-9]+)',
+    escaped + gap + r'[:\-]?[ \t]*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]+)?|[0-9]+(?:[.,][0-9]+)?|[0-9]+)',
     caseSensitive: false,
   );
   for (final m in re.allMatches(body)) {
@@ -571,14 +580,14 @@ CompanyTotals parseCompanyTotals(String body) {
   }
 
   final transposed = parseTransposedTotals(body);
-  final phiDv = first(['Phí dịch vụ']);
+  final phiDv = first(['Phí dịch vụ', 'Lương chuyến']);
   final tongPhi = first(['Tổng phí dịch vụ'], allowTong: true);
-  final tong = first(['Tổng cộng'], allowTong: true);
+  final tong = first(['Tổng cộng', 'Lương tổng'], allowTong: true);
   var t = CompanyTotals(
     ngayCong: first(['Ngày công']),
     phiHocViec: first(['Phí học việc']),
     luongCoBan: first(['Lương cơ bản']),
-    tangCa: first(['Tăng ca']),
+    tangCa: first(['Tăng ca', 'Lương tăng ca']),
     phatTre: first(['Phạt trễ']),
     phiDichVu: phiDv,
     phiCamTai: first(['Phí cấm tải (nằm tải)', 'Phí cấm tải', 'Phí nằm tải']),
