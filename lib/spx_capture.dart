@@ -25,12 +25,29 @@ class SpxCapture {
     }
   }
 
+  /// Chỉ dùng trong test để giả lập iOS.
+  bool? debugIsIOS;
+
+  /// iOS: chữ đến từ Phím tắt (stn://spx?text=...), native giữ hàng chờ cùng kênh với Android.
+  bool get isIOS {
+    if (debugIsIOS != null) return debugIsIOS!;
+    if (debugIsAndroid != null) return false;
+    try {
+      return Platform.isIOS;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Nền tảng có hàng chờ chữ SPX (Android: AccessibilityService, iOS: Phím tắt).
+  bool get hasQueue => isAndroid || isIOS;
+
   StreamSubscription? _sub;
   final _ctrl = StreamController<String>.broadcast();
   Stream<String> get events => _ctrl.stream;
 
   Future<void> start() async {
-    if (!isAndroid) return;
+    if (!hasQueue) return;
     _sub ??= _ev.receiveBroadcastStream().listen((e) {
       final name = e is Map ? '${e['type'] ?? e}' : '$e';
       _ctrl.add(name);
@@ -92,7 +109,7 @@ class SpxCapture {
 
   /// Hàng chờ chữ đã lấy: {text, lastCode, package, label}.
   Future<List<Map<String, String>>> takeQueue() async {
-    if (!isAndroid) return const [];
+    if (!hasQueue) return const [];
     try {
       final raw = await _ch.invokeMethod('takeQueue');
       if (raw is! List) return const [];
@@ -107,7 +124,7 @@ class SpxCapture {
   }
 
   Future<String?> consumeLaunchAction() async {
-    if (!isAndroid) return null;
+    if (!hasQueue) return null;
     try {
       return await _ch.invokeMethod<String>('consumeLaunchAction');
     } catch (_) {

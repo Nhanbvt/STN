@@ -297,4 +297,31 @@ LT0QBU5481RL1
     await SpxCapture.instance.openAccessibilitySettings();
     await SpxCapture.instance.openAppInfo();
   });
+
+  test('iOS: Phím tắt gửi chữ vào hàng chờ native, ingest đọc và thêm chuyến chờ', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final calls = <MethodCall>[];
+    final now = DateTime.now();
+    final ymd = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final ocr = listA.replaceAll('2026-11-30', ymd).replaceAll('LT1QBM546NEW01', 'LT1IOSSHORT001');
+    const ch = MethodChannel('com.trungnhan.so_thu_nhap/spx');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+      calls.add(call);
+      if (call.method == 'takeQueue') {
+        return [
+          {'text': ocr, 'lastCode': '', 'package': 'ios.shortcut', 'label': 'Phím tắt iOS'}
+        ];
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+      SpxCapture.instance.debugIsIOS = null;
+    });
+    SpxCapture.instance.debugIsIOS = true;
+    expect(SpxCapture.instance.isAndroid, isFalse);
+    expect(await ingestSpxCaptures(), 1);
+    expect((await DB.pendingTrips()).single.code, 'LT1IOSSHORT001');
+    expect(calls.where((c) => c.method == 'syncKnownCodes'), isEmpty, reason: 'iOS không có service để đồng bộ mã');
+  });
 }

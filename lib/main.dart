@@ -528,6 +528,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Future<void> _openPending() async {
+    // iOS: Phím tắt vừa gửi chữ vào hàng chờ, phân tích trước khi mở Chuyến chờ.
+    try { await ingestSpxCaptures(); } catch (_) {}
+    if (!mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => PendingTripsPage(vehicle: vehicle)));
     if (mounted) load();
   }
