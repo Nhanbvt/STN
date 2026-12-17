@@ -140,6 +140,38 @@ String layoutOcr(List<OcrBox> input) {
   return '${out.join('\n')}\n';
 }
 
+/// Khoá so mã khi đọc ảnh: Vision hay nhầm chữ O với số 0, chữ I với số 1.
+String ocrCodeKey(String code) => code.trim().toUpperCase().replaceAll('O', '0').replaceAll('I', '1');
+
+/// Đổi mã đọc từ ảnh về mã đã biết (sổ, chuyến chờ, thẻ đã quét) khi chỉ khác nhau O/0, I/1.
+/// [known] xếp theo ưu tiên: mã trong sổ trước. Mơ hồ (một khoá ứng với 2 mã khác nhau cùng mức) thì giữ nguyên.
+String canonicalizeOcrCodes(String text, List<Iterable<String>> known) {
+  final maps = [
+    for (final group in known)
+      () {
+        final m = <String, Set<String>>{};
+        for (final c in group) {
+          final u = c.trim().toUpperCase();
+          if (u.isEmpty) continue;
+          m.putIfAbsent(ocrCodeKey(u), () => {}).add(u);
+        }
+        return m;
+      }()
+  ];
+  return text.replaceAllMapped(tripCodeRe, (mt) {
+    final raw = mt.group(0)!.toUpperCase();
+    final k = ocrCodeKey(raw);
+    for (final m in maps) {
+      final hit = m[k];
+      if (hit == null) continue;
+      if (hit.contains(raw)) return raw;
+      if (hit.length == 1) return hit.single;
+      return raw;
+    }
+    return raw;
+  });
+}
+
 /// Màn đang ở tab Đã giao hàng (giống DcLogic.looksDelivered bên Android: có thẻ ngày trước hôm nay),
 /// hoặc Cần giao đang trống.
 bool spxLooksDelivered(String text, {DateTime? now}) {

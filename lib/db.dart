@@ -317,13 +317,14 @@ class DB {
   }
 
   /// Lưu/cập nhật thẻ quét được. Giữ ngày "Đã giao hàng" đã có, giữ danh sách trạm đầy đủ hơn.
-  static Future<void> upsertSpxScan(SpxScan s) async {
+  /// [freshStops]: thẻ đọc lại từ ảnh iOS (đủ cả thẻ) thì lấy trạm mới, bỏ trạm cũ đọc lỗi.
+  static Future<void> upsertSpxScan(SpxScan s, {bool freshStops = false}) async {
     final code = s.code.trim().toUpperCase();
     if (code.isEmpty) return;
     final old = await spxScan(code);
     var next = s;
     if (old != null) {
-      final keepStops = namedStopCount(old.stops) > namedStopCount(s.stops);
+      final keepStops = !(freshStops && namedStopCount(s.stops) >= 2) && namedStopCount(old.stops) > namedStopCount(s.stops);
       next = SpxScan(
         code: code,
         cardDate: s.cardDate.isEmpty ? old.cardDate : s.cardDate,
@@ -732,6 +733,36 @@ class DB {
     if (await codeExists(code)) return null;
     await forgetCapturedCode(code);
     return code;
+  }
+
+  /// iOS: dọn mã đọc nhầm O/0, I/1. Thẻ quét / chuyến chờ có mã không nằm trong sổ nhưng khoá trùng đúng
+  /// một mã trong sổ là cùng chuyến đọc sai: xoá bản sai (kèm chuyến chờ, mã đã báo).
+  static Future<int> healOcrCodes() async {
+    final book = <String>{
+      for (final t in await trips())
+        if (tripCodeOf(t.note) != null) tripCodeOf(t.note)!.toUpperCase(),
+    };
+    String k(String c) => c.trim().toUpperCase().replaceAll('O', '0').replaceAll('I', '1');
+    final byKey = <String, Set<String>>{};
+    for (final c in book) {
+      byKey.putIfAbsent(k(c), () => {}).add(c);
+    }
+    final stale = <String>{};
+    final codes = [
+      for (final r in await db.query('spx_scans', columns: ['code'])) '${r['code'] ?? ''}',
+      for (final r in await db.query('pending_trips', columns: ['code'])) '${r['code'] ?? ''}',
+    ];
+    for (final raw in codes) {
+      final c = raw.trim().toUpperCase();
+      if (c.isEmpty || book.contains(c)) continue;
+      final m = byKey[k(c)];
+      if (m != null && m.length == 1) stale.add(c);
+    }
+    for (final c in stale) {
+      await db.delete('spx_scans', where: 'UPPER(code)=?', whereArgs: [c]);
+      await forgetCapturedCode(c);
+    }
+    return stale.length;
   }
 
   /// Gỡ mã khỏi bảng đã báo và mọi hàng chuyến chờ (pending/saved/skipped).

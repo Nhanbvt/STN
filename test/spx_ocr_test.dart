@@ -72,4 +72,20 @@ void main() {
     expect(normalizeOcrText('LT1QBM546NEW01'), 'LT1QBM546NEW01');
     expect(normalizeOcrText('LTOQBM546NEW01'), 'LT0QBM546NEW01');
   });
+
+  test('mã đọc nhầm O/0 được đưa về mã đã có trong sổ', () {
+    // Sổ có LT0QCG55OCA25 (chữ O); Vision đọc thành LT0QCG550CA25 (số 0).
+    const text = '2026-12-16\nLT0QCG550CA25\n14:00\n20:00\n63-BDG Warehouse Inbound 02\n52-HCM SDD-01 Hub\n2 Trạm\n';
+    final out = canonicalizeOcrCodes(text, [
+      ['LT0QCG55OCA25 · 14:00–20:00', 'LT0QCG55N4PP1'].map((n) => tripCodeOf(n)!),
+      <String>[],
+    ]);
+    expect(out, contains('LT0QCG55OCA25'));
+    expect(out, isNot(contains('LT0QCG550CA25')));
+    expect(ocrCodeKey('LT0QCG55OCA25'), ocrCodeKey('LT0QCG550CA25'));
+    // Mã chưa có ở đâu thì giữ nguyên.
+    expect(canonicalizeOcrCodes('LT0QCH55AAAA1\n', [<String>[]]), 'LT0QCH55AAAA1\n');
+    // Đúng mã rồi thì không đổi.
+    expect(canonicalizeOcrCodes('LT0QCG55OCA25\n', [['LT0QCG55OCA25']]), 'LT0QCG55OCA25\n');
+  });
 }

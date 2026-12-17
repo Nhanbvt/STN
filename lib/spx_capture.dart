@@ -199,6 +199,10 @@ Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
   var added = 0;
   String? remembered;
   if (items.isNotEmpty) lastSpxDelivered = false;
+  final fromIos = items.any((e) => e['package'] == 'ios.shortcut');
+  if (fromIos) {
+    try { await DB.healOcrCodes(); } catch (_) {}
+  }
   for (final item in items) {
     var text = item['text'] ?? '';
     // iOS: STN tự đọc ảnh (Vision), dựng lại chữ theo cột như Android.
@@ -208,14 +212,24 @@ Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
     } else if (item['package'] == 'ios.shortcut') {
       text = normalizeOcrText(text);
     }
-    if (item['package'] == 'ios.shortcut' && spxLooksDelivered(text)) lastSpxDelivered = true;
+    final ocr = item['package'] == 'ios.shortcut';
+    if (ocr) {
+      // Vision hay đọc O thành 0: đưa mã về mã đã có trong sổ / chuyến chờ / thẻ đã quét.
+      try {
+        final book = [for (final t in await DB.trips()) if (tripCodeOf(t.note) != null) tripCodeOf(t.note)!];
+        final pend = [for (final p in await DB.pendingTrips()) p.code];
+        final scans = [for (final x in await DB.spxScans()) x.code];
+        text = canonicalizeOcrCodes(text, [book, pend, scans]);
+      } catch (_) {}
+    }
+    if (ocr && spxLooksDelivered(text)) lastSpxDelivered = true;
     if (text.trim().isEmpty) continue;
     final lastCode = (item['lastCode'] ?? '').trim().isEmpty ? remembered : item['lastCode']!.trim();
     if (isMissionDetail(text)) {
       added += await ingestSpxText(text, lastCode: lastCode);
       continue;
     }
-    final n = await ingestSpxText(text);
+    final n = await ingestSpxText(text, freshStops: ocr);
     added += n;
     remembered = tripCodeOf(text) ?? remembered;
   }
@@ -230,7 +244,7 @@ String autoPendingCutoff(DateTime now) {
   return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
 
-Future<int> ingestSpxText(String text, {String? lastCode, DateTime Function()? clock}) async {
+Future<int> ingestSpxText(String text, {String? lastCode, DateTime Function()? clock, bool freshStops = false}) async {
   if (text.trim().isEmpty) return 0;
   if (isMissionDetail(text)) {
     final d = parseSpxMissionDetail(text);
@@ -259,7 +273,7 @@ Future<int> ingestSpxText(String text, {String? lastCode, DateTime Function()? c
     codes.add(t.code);
     SpxScan? stored;
     try { stored = await DB.spxScan(t.code); } catch (_) {}
-    try { await DB.upsertSpxScan(SpxScan.fromParsed(t, seenAt: seenAt)); } catch (_) {}
+    try { await DB.upsertSpxScan(SpxScan.fromParsed(t, seenAt: seenAt), freshStops: freshStops); } catch (_) {}
     // Thẻ cũ (tab Đã giao hàng) chỉ để Đối chiếu, không tự vào Chuyến chờ; thiếu thì anh bấm Thêm ở Đối chiếu.
     if (!t.dateGuessed && t.date.compareTo(cutoff) < 0) continue;
     if (t.dateGuessed && (screenOld || (stored != null && stored.cardDate.isNotEmpty && stored.cardDate.compareTo(cutoff) < 0))) continue;
