@@ -194,7 +194,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     load();
     SpxCapture.instance.events.listen((e) {
       if (e == 'pending' && mounted) {
-        _openPending();
+        if (SpxCapture.instance.isIOS) { _onIosCapture(); } else { _openPending(); }
       } else if (e == 'doichieu' && mounted) {
         _openDoiChieu();
       } else if (mounted) {
@@ -550,9 +550,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => DoiChieuPage(vehicle: vehicle, initialMonth: month, onOpenCheckTien: _openCheckTien)));
     if (mounted) load();
   }
+  /// iOS: Phím tắt vừa gửi ảnh/chữ. Tab Đã giao hàng → Đối chiếu (thiếu chuyến nào bấm Thêm), còn lại → Chuyến chờ.
+  Future<void> _onIosCapture() async {
+    try { await ingestSpxCaptures(); } catch (_) {}
+    if (!mounted) return;
+    if (lastSpxDelivered) { await _openDoiChieu(); } else { await _openPending(); }
+  }
   Future<void> _openPendingIfLaunched() async {
     final a = await SpxCapture.instance.consumeLaunchAction();
-    if (a == 'pending' && mounted) await _openPending();
+    if (a == 'pending' && mounted) { if (SpxCapture.instance.isIOS) { await _onIosCapture(); } else { await _openPending(); } }
     if (a == 'doichieu' && mounted) await _openDoiChieu();
   }
   void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));

@@ -100,6 +100,7 @@ jobs:
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=%s\n' "$KS_PASS" "$KEY_PASS" "$KEY_ALIAS" "$RUNNER_TEMP/release.jks" > android/key.properties
       - run: flutter pub get
+      - run: flutter test test/spx_ocr_test.dart
       - run: flutter build apk --release --build-name=${{ env.VER }} --build-number=${{ env.BUILD }} --dart-define=STN_UPLOAD_TOKEN=${{ secrets.STN_UPLOAD_TOKEN }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk SoThuNhap-${{ env.VER }}.apk
       - uses: actions/upload-artifact@v4

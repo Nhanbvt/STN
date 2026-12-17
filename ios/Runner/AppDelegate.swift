@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import Vision
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -60,20 +61,62 @@ final class SpxIOS: NSObject, FlutterStreamHandler {
     guard url.scheme?.lowercased() == "stn", url.host?.lowercased() == "spx" else { return false }
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
     let text = items.first(where: { $0.name == "text" })?.value ?? ""
-    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-    enqueue(text)
+    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      // Phím tắt kiểu cũ: chữ đã trích xuất sẵn trong link.
+      enqueue(["text": text])
+      notify()
+      return true
+    }
+    // Phím tắt mới: Chụp ảnh màn hình → Sao chép vào bảng nhớ tạm → mở stn://spx.
+    // STN tự đọc ảnh bằng Vision, giữ toạ độ để phần Dart xếp theo cột như Android.
+    guard let img = UIPasteboard.general.image, let cg = img.cgImage else {
+      notify()
+      return true
+    }
+    let req = VNRecognizeTextRequest { [weak self] r, _ in
+      let obs = (r.results as? [VNRecognizedTextObservation]) ?? []
+      var arr: [[String: Any]] = []
+      for o in obs {
+        guard let c = o.topCandidates(1).first else { continue }
+        let b = o.boundingBox
+        arr.append(["t": c.string, "x": b.minX, "y": 1 - b.maxY, "w": b.width, "h": b.height])
+      }
+      let json = (try? JSONSerialization.data(withJSONObject: arr)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        if !arr.isEmpty { self.enqueue(["text": "", "boxes": json]) }
+        self.notify()
+      }
+    }
+    req.recognitionLevel = .accurate
+    req.usesLanguageCorrection = false
+    var langs = ["en-US"]
+    if #available(iOS 15.0, *) {
+      if let sup = try? req.supportedRecognitionLanguages(), sup.contains("vi-VN") || sup.contains("vi-VT") {
+        langs = [sup.contains("vi-VN") ? "vi-VN" : "vi-VT", "en-US"]
+      }
+    }
+    req.recognitionLanguages = langs
+    DispatchQueue.global(qos: .userInitiated).async {
+      try? VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:]).perform([req])
+    }
+    return true
+  }
+
+  private func notify() {
     if let s = sink {
       s(["type": "pending"])
     } else {
       launchAction = "pending"
     }
-    return true
   }
 
-  private func enqueue(_ text: String) {
+  private func enqueue(_ extra: [String: String]) {
     let d = UserDefaults.standard
     var q = d.array(forKey: queueKey) as? [[String: String]] ?? []
-    q.append(["text": text, "lastCode": "", "package": "ios.shortcut", "label": "Phím tắt iOS"])
+    var item = ["text": "", "lastCode": "", "package": "ios.shortcut", "label": "Phím tắt iOS"]
+    for (k, v) in extra { item[k] = v }
+    q.append(item)
     if q.count > 50 { q.removeFirst(q.count - 50) }
     d.set(q, forKey: queueKey)
   }

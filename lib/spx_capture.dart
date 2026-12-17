@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'spx_parser.dart';
 import 'db.dart';
 import 'doi_chieu.dart';
+import 'spx_ocr.dart';
 
 const _ch = MethodChannel('com.trungnhan.so_thu_nhap/spx');
 const _ev = EventChannel('com.trungnhan.so_thu_nhap/spx_events');
@@ -190,12 +191,24 @@ Future<String?> deleteTripAndForget(int id) async {
 }
 
 /// Đọc hàng chờ, phân tích, ghi bảng chuyến chờ. Trả về số chuyến mới.
+/// iOS: lần ingest gần nhất có màn tab Đã giao hàng không (để mở Đối chiếu thay vì Chuyến chờ).
+bool lastSpxDelivered = false;
+
 Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
   final items = await SpxCapture.instance.takeQueue();
   var added = 0;
   String? remembered;
+  if (items.isNotEmpty) lastSpxDelivered = false;
   for (final item in items) {
-    final text = item['text'] ?? '';
+    var text = item['text'] ?? '';
+    // iOS: STN tự đọc ảnh (Vision), dựng lại chữ theo cột như Android.
+    final boxes = item['boxes'] ?? '';
+    if (boxes.trim().isNotEmpty) {
+      text = layoutOcr(parseOcrBoxes(boxes));
+    } else if (item['package'] == 'ios.shortcut') {
+      text = normalizeOcrText(text);
+    }
+    if (item['package'] == 'ios.shortcut' && spxLooksDelivered(text)) lastSpxDelivered = true;
     if (text.trim().isEmpty) continue;
     final lastCode = (item['lastCode'] ?? '').trim().isEmpty ? remembered : item['lastCode']!.trim();
     if (isMissionDetail(text)) {
