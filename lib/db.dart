@@ -902,6 +902,24 @@ class DB {
     return r.isEmpty ? null : pendingFrom(r.first);
   }
 
+  /// iOS: anh chủ động chạm mặt sau để đọc lại. Chuyến đã lỡ bấm Bỏ qua (chưa có trong sổ) thì đưa về Chuyến chờ,
+  /// lấy trạm/giờ/ngày mới đọc. true nếu đã đưa về.
+  static Future<bool> revivePendingTrip(SpxParsedTrip t) async {
+    if (await codeExists(t.code)) return false;
+    final p = await pendingByCode(t.code);
+    if (p == null || p.id == null || p.status == 'pending') return false;
+    await updatePending(p.copyWith(
+      status: 'pending',
+      date: t.date,
+      stops: t.stops,
+      stations: t.stations,
+      depPlace: t.depPlace,
+      arrPlace: t.arrPlace,
+      capturedAt: DateTime.now().toIso8601String(),
+    ));
+    return true;
+  }
+
   /// true nếu đã thêm mới hoặc bổ sung điểm cho chuyến chờ còn thiếu; false nếu trùng mã.
   static Future<bool> addPendingTrip(SpxParsedTrip t) async {
     if (t.code.isEmpty || namedStopCount(t.stops) < 1) return false;

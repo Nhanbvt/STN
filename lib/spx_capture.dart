@@ -277,6 +277,10 @@ Future<int> ingestSpxText(String text, {String? lastCode, DateTime Function()? c
     // Thẻ cũ (tab Đã giao hàng) chỉ để Đối chiếu, không tự vào Chuyến chờ; thiếu thì anh bấm Thêm ở Đối chiếu.
     if (!t.dateGuessed && t.date.compareTo(cutoff) < 0) continue;
     if (t.dateGuessed && (screenOld || (stored != null && stored.cardDate.isNotEmpty && stored.cardDate.compareTo(cutoff) < 0))) continue;
+    if (freshStops && await DB.revivePendingTrip(t)) {
+      added++;
+      continue;
+    }
     if (await DB.addPendingTrip(t)) added++;
   }
   if (codes.isNotEmpty) {
