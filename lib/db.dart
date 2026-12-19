@@ -908,15 +908,19 @@ class DB {
     if (await codeExists(t.code)) return false;
     final p = await pendingByCode(t.code);
     if (p == null || p.id == null || p.status == 'pending') return false;
-    await updatePending(p.copyWith(
-      status: 'pending',
-      date: t.date,
-      stops: t.stops,
-      stations: t.stations,
-      depPlace: t.depPlace,
-      arrPlace: t.arrPlace,
-      capturedAt: DateTime.now().toIso8601String(),
-    ));
+    // Giữ bản đủ điểm đã đọc trước (vd. từ màn chi tiết); thẻ ngoài danh sách chỉ thấy điểm đầu/cuối.
+    final keepOld = !p.isIncomplete || namedStopCount(p.effectiveStops) > namedStopCount(t.stops);
+    await updatePending(keepOld
+        ? p.copyWith(status: 'pending', date: t.date, capturedAt: DateTime.now().toIso8601String())
+        : p.copyWith(
+            status: 'pending',
+            date: t.date,
+            stops: t.stops,
+            stations: t.stations.isEmpty ? p.stations : t.stations,
+            depPlace: t.depPlace,
+            arrPlace: t.arrPlace,
+            capturedAt: DateTime.now().toIso8601String(),
+          ));
     return true;
   }
 
@@ -975,15 +979,19 @@ class DB {
   static Future<PendingTrip?> upgradePendingFromDetail(SpxMissionDetail detail, {String? code}) async {
     PendingTrip? row;
     if (code != null && code.trim().isNotEmpty) {
+      // Chuyến đã có trong sổ: bỏ qua, không đụng tới.
+      if (await codeExists(code)) return null;
       row = await pendingByCode(code);
     }
     if (row == null) {
       final all = await pendingTrips();
       for (final p in all) {
+        if (p.status != 'pending') continue;
         if (pendingMatchesDetail(p.effectiveStops, detail.names)) { row = p; break; }
       }
     }
     if (row == null || row.id == null) return null;
+    if (await codeExists(row.code)) return null;
     final merged = mergeStopsWithDetail(row.stops, detail.names);
     final next = row.copyWith(stops: merged, depPlace: merged.isEmpty ? row.depPlace : merged.first.name, arrPlace: merged.length < 2 ? row.arrPlace : merged.last.name);
     await updatePending(next);

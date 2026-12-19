@@ -554,7 +554,26 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Future<void> _onIosCapture() async {
     try { await ingestSpxCaptures(); } catch (_) {}
     if (!mounted) return;
-    if (lastSpxDelivered) { await _openDoiChieu(); } else { await _openPending(); }
+    if (lastSpxDelivered) { await _openDoiChieu(); return; }
+    // Chuyến chưa có trong sổ thì bắt buộc đọc đủ điểm trước khi Lưu.
+    try {
+      final thieu = [for (final p in await DB.pendingTrips()) if (p.isIncomplete) p];
+      if (thieu.isNotEmpty && mounted) {
+        await showDialog(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Chưa đọc đủ trạm'),
+            content: Text([
+              for (final p in thieu) '${p.code}: còn thiếu ${p.missingCount} điểm',
+              '',
+              'Mở chuyến đó trong SPX (bấm vào thẻ để vào Thông tin nhiệm vụ), kéo cho thấy hết các trạm rồi chạm mặt sau lại.',
+            ].join('\n')),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+          ),
+        );
+      }
+    } catch (_) {}
+    if (mounted) await _openPending();
   }
   Future<void> _openPendingIfLaunched() async {
     final a = await SpxCapture.instance.consumeLaunchAction();

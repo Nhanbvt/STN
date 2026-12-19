@@ -226,7 +226,7 @@ Future<int> ingestSpxCaptures({String? Function()? lastCodeFallback}) async {
     if (text.trim().isEmpty) continue;
     final lastCode = (item['lastCode'] ?? '').trim().isEmpty ? remembered : item['lastCode']!.trim();
     if (isMissionDetail(text)) {
-      added += await ingestSpxText(text, lastCode: lastCode);
+      added += await ingestSpxText(text, lastCode: tripCodeOf(text) ?? lastCode);
       continue;
     }
     final n = await ingestSpxText(text, freshStops: ocr);
